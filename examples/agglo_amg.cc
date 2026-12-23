@@ -15,6 +15,7 @@
 // have been constructed explicitly.
 
 #include <deal.II/base/conditional_ostream.h>
+#include <deal.II/base/enable_observer_pointer.h>
 #include <deal.II/base/function_lib.h>
 #include <deal.II/base/mpi.h>
 #include <deal.II/base/utilities.h>
@@ -63,7 +64,7 @@ static constexpr bool         CHECK_AMG             = true;
 
 
 template <int dim, int degree, int n_qpoints, typename number = double>
-class LaplaceOperatorDGSystemMatrix : public Subscriptor
+class LaplaceOperatorDGSystemMatrix : public EnableObserverPointer
 {
 public:
   using value_type          = number;
@@ -280,7 +281,8 @@ public:
           data.get_mg_level() != numbers::invalid_unsigned_int ?
             dof_handler.locally_owned_mg_dofs(data.get_mg_level()) :
             dof_handler.locally_owned_dofs(),
-          data.get_task_info().communicator);
+          data.get_task_info().communicator,
+          /*n_entries_per_row=*/types::global_dof_index(0));
 
         if (data.get_mg_level() != numbers::invalid_unsigned_int)
           MGTools::make_flux_sparsity_pattern(dof_handler,
