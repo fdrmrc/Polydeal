@@ -1,0 +1,20 @@
+2D
+  one agglomerate for each Voronoi cell: true
+  all of them have the physical tag 10: true
+  their faces enclose their volume: true
+  volume: 1
+  measure of boundary 1: 1
+  measure of boundary 2: 1
+  measure of boundary 3: 1
+  measure of boundary 4: 1
+3D
+  one agglomerate for each Voronoi cell: true
+  all of them have the physical tag 10: true
+  their faces enclose their volume: true
+  volume: 1
+  measure of boundary 1: 1
+  measure of boundary 2: 1
+  measure of boundary 3: 1
+  measure of boundary 4: 1
+  measure of boundary 5: 1
+  measure of boundary 6: 1

@@ -7,6 +7,11 @@ set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_PREFIX}/lib")
 
 file(GLOB APP_SOURCES ./*.cc )
 
+# This example reads meshes with Gmsh
+IF(NOT POLYDEAL_WITH_GMSH)
+  LIST(FILTER APP_SOURCES EXCLUDE REGEX "gmsh_polytopal_poisson.cc$")
+ENDIF()
+
 FOREACH(_build_type ${_d2_build_types})
   # Postfix to use everywhere
   SET(_p "${${_build_type}_postfix}")
