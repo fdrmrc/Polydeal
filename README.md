@@ -30,6 +30,8 @@ The library **polyDEAL** employs **deal.II** as main third-party library. As **d
 
 All of them should be compiled against  MPI during the installation phase of deal.II.  While *METIS* is generally used to partition a triangulation among several processors, in the context of polytopal methods it is heavily employed as an agglomeration strategy to build polytopic elements out of fine grids composed by standard shapes. *Trilinos* (in particular its multilevel solvers and distributed matrices) is employed as main parallel linear algebra library. We also support novel agglomeration strategies based on the R-tree spatial data structure.
 
+Optionally, **Gmsh** version >= 5 is used to read polygonal meshes, see [Polygonal meshes from Gmsh 5](#polygonal-meshes-from-gmsh-5).
+
 
 
 We currently support the following features:
@@ -79,16 +81,8 @@ ctest --output-on-failure
 The regression tests require `numdiff` on `PATH`, or its installation prefix
 passed to CMake as `-DNUMDIFF_DIR=/path/to/numdiff`.
 
-
-## About grids and post-processing
-Polygonal or polyhedral grids are generated through agglomeration. To give an easy example in 2D, here's a polygonal grid associated to the unit ball on which you can define a Discontinous Galerkin space. The 3D case is completely analougous.
-
-[<img src="meshes/polygonmetis_80.png" width="400">]()
-
-The (discontinuous) Finite Element space is defined on the bounding box of each agglomerate. In order to visualize the solution, carry out convergence tests, and other post-processing issues, the solution computed on the polytopal grid is interpolated onto the underlying fine mesh composed of classical quadrilaterals or hexahedra. 
-
 ## Examples
-Some example applications are shown in the ```examples/``` directory. To build and run one of the examples, say ```diffusion_reaction.cc```, it is sufficient the following:
+Example applications are shown in the ```examples/``` directory. To build and run one of the examples, say ```diffusion_reaction.cc```, it is sufficient the following:
 ```bash
 // assume you have a build generated as above
 cd build/examples
@@ -97,6 +91,69 @@ mpirun -np<N> ./diffusion_reaction
 ```
 where ```N``` is the number of processors you want to use.
 
+
+## About grids and post-processing
+Polygonal or polyhedral grids can be generated through agglomeration. To give an example in 2D, here's a polygonal grid associated to the unit ball on which you can define a Discontinous Galerkin space. The 3D case is completely analogous.
+
+[<img src="meshes/polygonmetis_80.png" width="400">]()
+
+The (discontinuous) Finite Element space is defined on the bounding box of each agglomerate. In order to visualize the solution, carry out convergence tests, and other post-processing issues, the solution computed on the polytopal grid is interpolated onto the underlying fine mesh composed of classical quadrilaterals or hexahedra.
+
+
+
+
+
+
+
+## Polygonal meshes from Gmsh 5
+Starting with version 5, [Gmsh](https://gmsh.info) generates meshes with polygons, for example Voronoi meshes, and stores them in MSH 4.2 files. With the optional Gmsh support enabled, **polyDEAL** reads these files
+<!-- : the triangles that Gmsh stores for each polygon become the underlying fine mesh, and each polygon becomes one agglomerate. -->
+<!-- 
+**1. Get Gmsh.** Download the Software Development Kit (SDK), which has the library, the C++ header and the Python module, and unpack it anywhere. This does not replace other versions of Gmsh on your machine:
+```bash
+wget https://gmsh.info/bin/Linux/gmsh-5.0.0-Linux64-sdk.tgz
+tar -xzf gmsh-5.0.0-Linux64-sdk.tgz
+export GMSH_DIR=$PWD/gmsh-5.0.0-Linux64-sdk
+```
+Versions for other systems are on the [download page](https://gmsh.info/#Download). The library needs some graphics libraries, which servers and containers may not have. On Ubuntu, they are in the packages `libgl1 libglu1-mesa libxft2 libxinerama1 libxcursor1 libxfixes3 libfontconfig1`. -->
+
+To build polyDEAL with Gmsh:
+```bash
+cmake -DDEAL_II_DIR=/path/to/deal.II -DCMAKE_BUILD_TYPE=Release -DPOLYDEAL_WITH_GMSH=ON -DGMSH_DIR=$GMSH_DIR ..
+make -j<N>
+```
+Without `POLYDEAL_WITH_GMSH`, which is off by default, Gmsh is not needed at all. If your **deal.II** is linked to Gmsh, it must be the same version.
+
+<!-- **3. Generate the meshes.** This script writes five Voronoi meshes of the unit square and two meshes with hanging nodes to the folder `meshes` of the build directory:
+```bash
+PYTHONPATH=$GMSH_DIR/lib python3 ../scripts/generate_gmsh_polytopal_meshes.py meshes
+``` -->
+
+<!-- 
+To use such meshes in your own code, see `include/gmsh_polytopal_io.h`:
+```cpp
+#include <deal.II/fe/fe_simplex_p.h>
+#include <deal.II/fe/mapping_fe.h>
+#include <deal.II/grid/grid_tools_cache.h>
+
+#include <agglomeration_handler.h>
+#include <gmsh_polytopal_io.h>
+
+using namespace dealii;
+
+Triangulation<2> tria;
+const auto       polytopes = GmshPolytopalIO::read_msh("mesh.msh", tria);
+
+const MappingFE<2>      mapping(FE_SimplexP<2>(1));
+GridTools::Cache<2>     cached_tria(tria, mapping);
+AgglomerationHandler<2> ah(cached_tria);
+GmshPolytopalIO::define_agglomerates(polytopes, ah);
+```
+- If your code does not use the CMake targets of **polyDEAL**, define the macro `POLYDEAL_WITH_GMSH`.
+- The tags of the physical curves become boundary ids. If you define physical curves, define a physical surface as well: as soon as there is a physical group, Gmsh only saves the elements in such groups.
+- An exception tells which element or node is wrong if the polygons do not fit together, for example because of a missing hanging node.
+- Gmsh cannot partition meshes with polygons. For parallel computations, read the file on each process and create a `parallel::fullydistributed::Triangulation` from the result, in such a way that each polygon belongs to a single process.
+- The SDK as a whole is licensed under the AGPL, version 3 or later. Keep this in mind if you distribute programs that are linked with it. -->
 
 
 ## Documentation

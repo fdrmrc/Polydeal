@@ -25,6 +25,10 @@ FOREACH(_build_type ${_d2_build_types})
     # Define MESH_DIR for tests
     add_compile_definitions(MESH_DIR="${MESH_DIR}")
 
+    # Lets tests require Gmsh with ".with_polydeal_gmsh=true" in the name of
+    # their output file
+    SET(DEAL_II_WITH_POLYDEAL_GMSH ${POLYDEAL_WITH_GMSH})
+
     SET(TEST_LIBRARIES ${_lib})
     DEAL_II_PICKUP_TESTS()
     set(SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")

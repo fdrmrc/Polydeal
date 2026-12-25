@@ -1,0 +1,18 @@
+At the beginning
+  model program of 3, view solution of 1 with 1 time step and maximum 5
+  General.AbortOnError = 2
+  General.Terminal = 1
+  General.Verbosity = 1
+mesh.msh
+  area 3
+  model program of 3, view solution of 1 with 1 time step and maximum 5
+  General.AbortOnError = 2
+  General.Terminal = 1
+  General.Verbosity = 1
+overlapping.msh
+    Element 2 overlaps with another one at the edge between the nodes 1 and 2.
+  model program of 3, view solution of 1 with 1 time step and maximum 5
+  General.AbortOnError = 2
+  General.Terminal = 1
+  General.Verbosity = 1
+End
