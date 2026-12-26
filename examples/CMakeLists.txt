@@ -9,7 +9,7 @@ file(GLOB APP_SOURCES ./*.cc )
 
 # This example reads meshes with Gmsh
 IF(NOT POLYDEAL_WITH_GMSH)
-  LIST(FILTER APP_SOURCES EXCLUDE REGEX "gmsh_polytopal_poisson.cc$")
+  LIST(FILTER APP_SOURCES EXCLUDE REGEX "poisson_voronoi_meshes.cc$")
 ENDIF()
 
 FOREACH(_build_type ${_d2_build_types})

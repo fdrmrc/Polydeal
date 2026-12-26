@@ -190,7 +190,6 @@ namespace dealii::GmshPolytopalIO
     GridTools::invert_cells_with_negative_measure(vertices, cells);
     triangulation.create_triangulation(vertices, cells, boundary);
 
-#ifdef AGGLO_DEBUG
     for (const auto &cell : triangulation.active_cell_iterators())
       {
         AssertThrow(cell->measure() > 0,
@@ -212,7 +211,6 @@ namespace dealii::GmshPolytopalIO
               face->set_boundary_id(face->boundary_id() - 1);
             }
       }
-#endif
 
     return physical_ids;
   }

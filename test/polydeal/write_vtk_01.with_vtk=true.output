@@ -1,0 +1,17 @@
+2D
+    polytope 0: vtkPolygon with 4 points, 0 faces and measure 1
+    polytope 0: vtkPolygon with 4 points, 0 faces and measure 1
+    polytope 0: vtkPolygon with 4 points, 0 faces and measure 1
+    polytope 0: vtkPolygon with 4 points, 0 faces and measure 1
+    polytope 0: vtkPolygon with 4 points, 0 faces and measure 1
+    polytope 0: vtkPolygon with 4 points, 0 faces and measure 1
+    polytope 0: vtkPolygon with 4 points, 0 faces and measure 1
+    polytope 0: vtkPolygon with 4 points, 0 faces and measure 1
+    polytope 1: vtkPolygon with 4 points, 0 faces and measure 1
+    polytope 2: vtkPolygon with 16 points, 0 faces and measure 7
+    36 points, values correct
+3D
+    polytope 0: vtkPolyhedron with 40 points, 12 faces and measure 26
+    polytope 1: vtkPolyhedron with 8 points, 6 faces and measure 1
+    polytope 2: vtkPolyhedron with 59 points, 9 faces and measure 37
+    107 points, values correct

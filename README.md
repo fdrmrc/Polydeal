@@ -8,33 +8,72 @@
 
 
 
-***PolyDEAL*** is an open source library which aims to provide building blocks for the developement of Polytopal Discontinuous Galerkin methods, using the Finite Element library [**deal.II**](https://dealii.org) in 2D and 3D. It is written in C++ using the C++17 standard. The parallel implementation builds on top of the Message Passing Interface (MPI) communication model.
+***PolyDEAL*** is an open source library which provides building blocks for the developement of Polytopal Discontinuous Galerkin methods, using the Finite Element library [**deal.II**](https://dealii.org) in 2D and 3D. It is written in C++ using the C++17 standard. The parallel implementation builds on top of the Message Passing Interface (MPI) communication model.
 
 
 
 ## Getting started and prerequisites
 
-We require:
-- **cmake** > 2.8
-- One of the following compilers:
-    -  **gcc** version  >= 9.4.0
-    -  **clang** version >= 15
-    -  **icc** (Intel compiler) 2021.2
-- **openMPI** version  >= 4.0.3
-- **deal.II** version >= 9.7
+### Toolchain & libraries
 
-The library polyDEAL employs **deal.II** as main third-party library. As **deal.II** itself depends on other external libraries for many functionalities, we strongly suggest to download and install deal.II following the instructions available at https://www.dealii.org/download.html and https://www.dealii.org/developer/readme.html. The minimal set of other external libraries that we require are:
-- **METIS**,
-- **p4est**,
-- **Trilinos**.
+| Dependency | Requirement |
+| :--- | :--- |
+| **CMake** | `>= 3.13.4` |
+| **C++17 compiler** | GCC `>= 9.4.0`, Clang `>= 15`, **or** Intel ICC `2021.2` |
+| **OpenMPI** | `>= 4.0.3` |
+| **deal.II** | `>= 9.7.0` |
+| **Required deal.II libraries** | METIS, p4est, and Trilinos |
 
-All of them should be compiled against  MPI during the installation phase of deal.II.  While *METIS* is generally used to partition a triangulation among several processors, in the context of polytopal methods it is heavily employed as an agglomeration strategy to build polytopic elements out of fine grids composed by standard shapes. *Trilinos* (in particular its multilevel solvers and distributed matrices) is employed as main parallel linear algebra library. We also support novel agglomeration strategies based on the R-tree spatial data structure.
+> [!NOTE]
+> Build deal.II and its MPI-enabled dependencies with the same MPI implementation.
+> See the [deal.II download page](https://www.dealii.org/download.html) and [installation guide](https://www.dealii.org/developer/readme.html).
 
-Optionally, **Gmsh** version >= 5 is used to read polygonal meshes, see [Polygonal meshes from Gmsh 5](#polygonal-meshes-from-gmsh-5).
+<details>
+<summary><strong>Required deal.II configuration</strong></summary>
 
+Enable **all** of the following options when configuring deal.II:
 
+```text
+DEAL_II_WITH_MPI=ON
+DEAL_II_WITH_METIS=ON
+DEAL_II_WITH_P4EST=ON
+DEAL_II_WITH_TRILINOS=ON
+```
 
-We currently support the following features:
+polyDEAL uses **METIS** to group fine-grid cells into polytopal elements and (with **p4est**) to distribute meshes across MPI processes, while **Trilinos** is used as parallel linear algebra backend. The library also supports novel agglomeration strategies based on [R-trees](https://doi.org/10.1016/j.jcp.2025.113773).
+
+</details>
+
+### Optional libraries
+
+| Dependency | Feature |
+| :--- | :--- |
+| **Gmsh** `>= 5` | Read [polygonal meshes from Gmsh 5](#polygonal-meshes-from-gmsh-5). |
+| **VTK** `>= 9.0` | Write solutions directly on polygons and polyhedra for visualization in ParaView using [`PolyUtils::write_vtk()`](include/poly_data_out.h). |
+
+> [!NOTE]
+> Enable Gmsh when configuring **polyDEAL** and VTK when configuring **deal.II**. You can use either feature independently.
+
+<details>
+<summary><strong>Optional CMake configuration</strong></summary>
+
+**Gmsh:** Pass these options to CMake when configuring polyDEAL. Set `GMSH_DIR` to the root of the Gmsh SDK.
+
+```text
+-DPOLYDEAL_WITH_GMSH=ON
+-DGMSH_DIR=/path/to/gmsh-sdk
+```
+
+**VTK:** Pass this option to CMake when configuring deal.II:
+
+```text
+-DDEAL_II_WITH_VTK=ON
+```
+
+</details>
+
+## Features
+The following features are currently supported:
 * Unified interface for 2D and 3D problems.
 * Distributed-memory implementation through MPI.
 * Parallel agglomerated multigrid support.
@@ -42,6 +81,7 @@ We currently support the following features:
 * Different agglomeration strategies.
 
 
+## Citations
 Part of the algorithms have been described in the following publication: [*R3MG: R-tree based agglomeration of polytopal grids with applications to multilevel methods.*](https://www.sciencedirect.com/science/article/abs/pii/S0021999125000567)
 ```
 @article{FEDER2025113773,
@@ -52,24 +92,42 @@ pages = {113773},
 year = {2025},
 issn = {0021-9991},
 doi = {https://doi.org/10.1016/j.jcp.2025.113773},
-url = {https://www.sciencedirect.com/science/article/pii/S0021999125000567},
 author = {Marco Feder and Andrea Cangiani and Luca Heltai},
 keywords = {Polytopal grids, Agglomeration, Discontinuous Galerkin, Multilevel methods, Spatial data structures}
 }
 ```
 
-## Building polyDEAL 
+If you use the multilevel method implemented in this library, please cite the paper: [An agglomeration-based multigrid solver for the discontinuous Galerkin discretization of cardiac electrophysiology](https://doi.org/10.1016/j.cma.2026.119298):
+
+```
+@article{FEDER2026119298,
+title = {An agglomeration-based multigrid solver for the discontinuous Galerkin discretization of cardiac electrophysiology},
+journal = {Computer Methods in Applied Mechanics and Engineering},
+volume = {462},
+pages = {119298},
+year = {2026},
+issn = {0045-7825},
+doi = {https://doi.org/10.1016/j.cma.2026.119298},
+author = {Marco Feder and Pasquale Claudio Africa},
+keywords = {Agglomeration, Preconditioning, Iterative solvers, Multilevel methods, Discontinuous Galerkin methods, Monodomain model, Cardiac electrophysiology}
+}
+```
+
+
+## Building polyDEAL
 Assuming deal.II is installed on your machine and meets the requirements above, all is required to do is:
 
 ```bash
 git clone git@github.com:fdrmrc/Polydeal.git
 cd Polydeal/
-mkdir build
-cd build/
-cmake -DDEAL_II_DIR=/path/to/deal.II ..
+mkdir build && cd build/
+cmake -DDEAL_II_DIR=/path/to/deal.II -DCMAKE_BUILD_TYPE=Release ..
 make -j<N>
 ```
-being ```N``` is the number of jobs you want to use to compile.
+being ```N``` is the number of jobs you want to use to compile. Without `-DCMAKE_BUILD_TYPE=Release`, a Debug build is generated.
+
+<details>
+<summary><strong>Running the testsuite</strong></summary>
 
 To run the regression tests against a particular deal.II installation:
 
@@ -81,7 +139,9 @@ ctest --output-on-failure
 The regression tests require `numdiff` on `PATH`, or its installation prefix passed to CMake
 as `-DNUMDIFF_DIR=/path/to/numdiff`.
 
-## Examples
+</details>
+
+### Examples
 Example applications are shown in the ```examples/``` directory. To build and run one of the examples, say ```diffusion_reaction.cc```, it is sufficient the following:
 ```bash
 // assume you have a build generated as above
@@ -93,22 +153,22 @@ where ```N``` is the number of processors you want to use.
 
 
 ## About grids and post-processing
-Polygonal or polyhedral grids can be generated through agglomeration. To give an example in 2D, here's a polygonal grid associated to the unit ball on which you can define a Discontinous Galerkin space. The 3D case is completely analogous.
+Polygonal or polyhedral grids can be generated through agglomeration. To give an example in 2D, below (on the left) a polygonal grid associated to the unit ball on which you can define a Discontinous Galerkin space. The 3D case is completely analogous. On the right, a polygonal grid made by Voronoi polygons.
 
 <p align="center">
   <a href="meshes/polygonmetis_80.png"><img src="meshes/polygonmetis_80_preview.png" width="48%" alt="METIS polygonal grid"></a>
   <a href="meshes/polygon_voronoi_143.pdf"><img src="meshes/polygon_voronoi_143.png" width="48%" alt="Voronoi polygonal grid"></a>
 </p>
 
-The (discontinuous) Finite Element space is defined on the bounding box of each agglomerate (or polytope). In order to visualize the solution, carry out convergence tests, and other post-processing issues, the solution computed on the polytopal grid is interpolated onto the underlying fine mesh composed of standard shapes such as quadrilaterals, hexahedra, or simplices.
+The (discontinuous) Finite Element space is defined on the bounding box of each agglomerate (or polytope). In order to visualize the solution, carry out convergence tests, and other post-processing issues, the solution computed on the polytopal grid can be interpolated onto the underlying fine mesh composed of standard shapes such as quadrilaterals, hexahedra, or simplices. 
+
+Alternatively, with [VTK support](#optional-libraries) enabled, you can export the solution directly on the native polytopal grid and visualize it in ParaView without interpolating it onto the underlying fine mesh.
 
 
 
 
 
-
-
-## Polygonal meshes from Gmsh 5
+### Polygonal meshes from Gmsh 5
 Starting with version 5, [Gmsh](https://gmsh.info) generates meshes with polygons, for example Voronoi meshes, and stores them in MSH 4.2 files. With the optional Gmsh support enabled, polyDEAL reads these files. To build the library with Gmsh:
 <!-- : the triangles that Gmsh stores for each polygon become the underlying fine mesh, and each polygon becomes one agglomerate. -->
 <!-- 
