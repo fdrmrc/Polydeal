@@ -8,7 +8,7 @@
 
 
 
-***PolyDEAL*** is an open source library which provides building blocks for the developement of Polytopal Discontinuous Galerkin methods, using the Finite Element library [**deal.II**](https://dealii.org) in 2D and 3D. It is written in C++ using the C++17 standard. The parallel implementation builds on top of the Message Passing Interface (MPI) communication model.
+***PolyDEAL*** is an open source library which provides building blocks for the developement of parallel Polytopal Discontinuous Galerkin methods, using the Finite Element library [**deal.II**](https://dealii.org).
 
 
 
@@ -19,7 +19,7 @@
 | Dependency | Requirement |
 | :--- | :--- |
 | **CMake** | `>= 3.13.4` |
-| **C++17 compiler** | GCC `>= 9.4.0`, Clang `>= 15`, **or** Intel ICC `2021.2` |
+| **C++17 compiler(s)** | GCC `>= 9.4.0`, Clang `>= 15`, Intel oneAPI `>=2024.0` |
 | **OpenMPI** | `>= 4.0.3` |
 | **deal.II** | `>= 9.7.0` |
 | **Required deal.II libraries** | METIS, p4est, and Trilinos |
