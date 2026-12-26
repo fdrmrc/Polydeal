@@ -12,11 +12,11 @@
 #ifndef agglomeration_handler_h
 #define agglomeration_handler_h
 
+#include <deal.II/base/enable_observer_pointer.h>
 #include <deal.II/base/mpi.h>
 #include <deal.II/base/observer_pointer.h>
 #include <deal.II/base/quadrature.h>
 #include <deal.II/base/quadrature_lib.h>
-#include <deal.II/base/enable_observer_pointer.h>
 
 #include <deal.II/distributed/shared_tria.h>
 #include <deal.II/distributed/tria.h>
@@ -1006,7 +1006,7 @@ template <int dim, int spacedim>
 inline decltype(auto)
 AgglomerationHandler<dim, spacedim>::get_interface() const
 {
-  return polytope_cache.interface;
+  return (polytope_cache.interface);
 }
 
 

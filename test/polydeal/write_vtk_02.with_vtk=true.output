@@ -1,0 +1,24 @@
+2D, 3 components
+    p: 3
+    u: 1 2 0
+3D, 4 components
+    p: 4
+    u: 1 2 3
+2D, 2 components
+    unknown: 1 2 0
+Single closed shell?
+    cube: yes
+    three cubes: yes
+    no contact: no
+    contact at an edge: no
+    contact at a vertex: no
+    contact at two vertices: no
+    tunnel: no
+    hole: no
+    hanging node: no
+    missing face: no
+Merged faces
+    cube: 6 faces, after merging 6 with 8 corners, convex
+    row of three cubes: 14 faces, after merging 6 with 8 corners, convex
+    three cubes: 14 faces, after merging 8 with 12 corners, not convex
+    cube on top of nine: 34 faces, after merging 18 with 24 corners, not convex

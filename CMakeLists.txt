@@ -48,6 +48,12 @@ ELSE()
   MESSAGE(STATUS "Trilinos, METIS, and p4est support detected.")
 ENDIF()
 
+IF(DEAL_II_WITH_VTK)
+  MESSAGE(STATUS "VTK support detected in deal.II: native polytopal export enabled.")
+ELSE()
+  MESSAGE(STATUS "VTK support not detected in deal.II: native polytopal export disabled.")
+ENDIF()
+
 # Gmsh is optional: version 5 and newer have polytopal meshes that polyDEAL can
 # read. Only the folder GMSH_DIR is searched if it is given.
 OPTION(POLYDEAL_WITH_GMSH "Read polytopal meshes with the API of Gmsh 5" OFF)
