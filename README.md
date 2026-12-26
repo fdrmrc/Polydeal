@@ -106,7 +106,7 @@ The (discontinuous) Finite Element space is defined on the bounding box of each 
 
 
 ## Polygonal meshes from Gmsh 5
-Starting with version 5, [Gmsh](https://gmsh.info) generates meshes with polygons, for example Voronoi meshes, and stores them in MSH 4.2 files. With the optional Gmsh support enabled, **polyDEAL** reads these files
+Starting with version 5, [Gmsh](https://gmsh.info) generates meshes with polygons, for example Voronoi meshes, and stores them in MSH 4.2 files. With the optional Gmsh support enabled, **polyDEAL** reads these files. To build polyDEAL with Gmsh:
 <!-- : the triangles that Gmsh stores for each polygon become the underlying fine mesh, and each polygon becomes one agglomerate. -->
 <!-- 
 **1. Get Gmsh.** Download the Software Development Kit (SDK), which has the library, the C++ header and the Python module, and unpack it anywhere. This does not replace other versions of Gmsh on your machine:
@@ -116,8 +116,6 @@ tar -xzf gmsh-5.0.0-Linux64-sdk.tgz
 export GMSH_DIR=$PWD/gmsh-5.0.0-Linux64-sdk
 ```
 Versions for other systems are on the [download page](https://gmsh.info/#Download). The library needs some graphics libraries, which servers and containers may not have. On Ubuntu, they are in the packages `libgl1 libglu1-mesa libxft2 libxinerama1 libxcursor1 libxfixes3 libfontconfig1`. -->
-
-To build polyDEAL with Gmsh:
 ```bash
 cmake -DDEAL_II_DIR=/path/to/deal.II -DCMAKE_BUILD_TYPE=Release -DPOLYDEAL_WITH_GMSH=ON -DGMSH_DIR=$GMSH_DIR ..
 make -j<N>
@@ -162,11 +160,11 @@ A Doxygen generated documentation is built and deployed at each merge to the mai
 ## Authors and Contact
 
 This project is developed and maintained by:
-- [Marco Feder](https://www.math.sissa.it/users/marco-feder) ([@fdrmrc](https://github.com/fdrmrc)), SISSA, IT
+- [Marco Feder](https://fdrmrc.github.io/) ([@fdrmrc](https://github.com/fdrmrc)), SISSA, IT
 
 under the supervision of 
 - [Prof. Andrea Cangiani](https://people.sissa.it/~acangian/) ([@andreacangiani](https://github.com/andreacangiani)), SISSA, IT
-- [ Prof. Luca Heltai](https://sites.google.com/view/luca-heltai) ([@luca-heltai](https://github.com/luca-heltai)), SISSA, IT. (Now at University of Pisa, IT)
+- [ Prof. Luca Heltai](https://luca-heltai.github.io/) ([@luca-heltai](https://github.com/luca-heltai)), SISSA, IT. (Now at University of Pisa, IT)
 
 
 
