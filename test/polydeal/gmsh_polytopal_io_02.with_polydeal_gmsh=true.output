@@ -1,18 +1,22 @@
-At the beginning
-  model program of 3, view solution of 1 with 1 time step and maximum 5
-  General.AbortOnError = 2
-  General.Terminal = 1
-  General.Verbosity = 1
-mesh.msh
-  area 3
-  model program of 3, view solution of 1 with 1 time step and maximum 5
-  General.AbortOnError = 2
-  General.Terminal = 1
-  General.Verbosity = 1
-overlapping.msh
-    Element 2 overlaps with another one at the edge between the nodes 1 and 2.
-  model program of 3, view solution of 1 with 1 time step and maximum 5
-  General.AbortOnError = 2
-  General.Terminal = 1
-  General.Verbosity = 1
-End
+All supported elements
+    boundary 0 has measure 3
+    boundary 21 has measure 3
+    boundary 22 has measure 1.61803
+    polytope 0 has 5 cells, volume 1 and physical tag 10
+    polytope 1 has 2 cells, volume 0.5 and physical tag 10
+    polytope 2 has 3 cells, volume 0.5 and physical tag 10
+    polytope 3 has 1 cells, volume 0.25 and physical tag 10
+    polytope 0 has 20 cells, volume 1 and physical tag 10
+    polytope 1 has 8 cells, volume 0.5 and physical tag 10
+    polytope 2 has 12 cells, volume 0.5 and physical tag 10
+    polytope 3 has 4 cells, volume 0.25 and physical tag 10
+Hanging node 7 missing in element 1
+    The background mesh has a boundary face at 1, 0.5 that is not in the file. Either the polytopes do not fit together there, or the file does not have the whole boundary of the domain. If a mesh has physical groups, Gmsh only saves the elements in these groups.
+Element 2 missing
+    The background mesh has a boundary face at 1, 0.25 that is not in the file. Either the polytopes do not fit together there, or the file does not have the whole boundary of the domain. If a mesh has physical groups, Gmsh only saves the elements in these groups.
+Left side of the boundary missing
+    The background mesh has a boundary face at 0, 0.5 that is not in the file. Either the polytopes do not fit together there, or the file does not have the whole boundary of the domain. If a mesh has physical groups, Gmsh only saves the elements in these groups.
+Polyhedron without stored tetrahedra
+    The file does not have the tetrahedra of all polyhedra.
+Hexahedron
+    Elements with the Gmsh type 5 are not supported.

@@ -23,7 +23,7 @@ We require:
 - **openMPI** version  >= 4.0.3
 - **deal.II** version >= 9.7
 
-The library **polyDEAL** employs **deal.II** as main third-party library. As **deal.II** itself depends on other external libraries for many functionalities, we strongly suggest to download and install deal.II following the instructions available at https://www.dealii.org/download.html and https://www.dealii.org/developer/readme.html. The minimal set of other external libraries that we require are:
+The library polyDEAL employs **deal.II** as main third-party library. As **deal.II** itself depends on other external libraries for many functionalities, we strongly suggest to download and install deal.II following the instructions available at https://www.dealii.org/download.html and https://www.dealii.org/developer/readme.html. The minimal set of other external libraries that we require are:
 - **METIS**,
 - **p4est**,
 - **Trilinos**.
@@ -78,8 +78,8 @@ cd build
 ctest --output-on-failure
 ```
 
-The regression tests require `numdiff` on `PATH`, or its installation prefix
-passed to CMake as `-DNUMDIFF_DIR=/path/to/numdiff`.
+The regression tests require `numdiff` on `PATH`, or its installation prefix passed to CMake
+as `-DNUMDIFF_DIR=/path/to/numdiff`.
 
 ## Examples
 Example applications are shown in the ```examples/``` directory. To build and run one of the examples, say ```diffusion_reaction.cc```, it is sufficient the following:
@@ -95,9 +95,12 @@ where ```N``` is the number of processors you want to use.
 ## About grids and post-processing
 Polygonal or polyhedral grids can be generated through agglomeration. To give an example in 2D, here's a polygonal grid associated to the unit ball on which you can define a Discontinous Galerkin space. The 3D case is completely analogous.
 
-[<img src="meshes/polygonmetis_80.png" width="400">]()
+<p align="center">
+  <a href="meshes/polygonmetis_80.png"><img src="meshes/polygonmetis_80_preview.png" width="48%" alt="METIS polygonal grid"></a>
+  <a href="meshes/polygon_voronoi_143.pdf"><img src="meshes/polygon_voronoi_143.png" width="48%" alt="Voronoi polygonal grid"></a>
+</p>
 
-The (discontinuous) Finite Element space is defined on the bounding box of each agglomerate. In order to visualize the solution, carry out convergence tests, and other post-processing issues, the solution computed on the polytopal grid is interpolated onto the underlying fine mesh composed of classical quadrilaterals or hexahedra.
+The (discontinuous) Finite Element space is defined on the bounding box of each agglomerate (or polytope). In order to visualize the solution, carry out convergence tests, and other post-processing issues, the solution computed on the polytopal grid is interpolated onto the underlying fine mesh composed of standard shapes such as quadrilaterals, hexahedra, or simplices.
 
 
 
@@ -106,7 +109,7 @@ The (discontinuous) Finite Element space is defined on the bounding box of each 
 
 
 ## Polygonal meshes from Gmsh 5
-Starting with version 5, [Gmsh](https://gmsh.info) generates meshes with polygons, for example Voronoi meshes, and stores them in MSH 4.2 files. With the optional Gmsh support enabled, **polyDEAL** reads these files. To build polyDEAL with Gmsh:
+Starting with version 5, [Gmsh](https://gmsh.info) generates meshes with polygons, for example Voronoi meshes, and stores them in MSH 4.2 files. With the optional Gmsh support enabled, polyDEAL reads these files. To build the library with Gmsh:
 <!-- : the triangles that Gmsh stores for each polygon become the underlying fine mesh, and each polygon becomes one agglomerate. -->
 <!-- 
 **1. Get Gmsh.** Download the Software Development Kit (SDK), which has the library, the C++ header and the Python module, and unpack it anywhere. This does not replace other versions of Gmsh on your machine:
@@ -120,7 +123,7 @@ Versions for other systems are on the [download page](https://gmsh.info/#Downloa
 cmake -DDEAL_II_DIR=/path/to/deal.II -DCMAKE_BUILD_TYPE=Release -DPOLYDEAL_WITH_GMSH=ON -DGMSH_DIR=$GMSH_DIR ..
 make -j<N>
 ```
-Without `POLYDEAL_WITH_GMSH`, which is off by default, Gmsh is not needed at all. If your **deal.II** is linked to Gmsh, it must be the same version.
+Without `POLYDEAL_WITH_GMSH`, which is off by default, Gmsh is not needed at all. If your **deal.II** library is linked to Gmsh, it must be the same version.
 
 <!-- **3. Generate the meshes.** This script writes five Voronoi meshes of the unit square and two meshes with hanging nodes to the folder `meshes` of the build directory:
 ```bash

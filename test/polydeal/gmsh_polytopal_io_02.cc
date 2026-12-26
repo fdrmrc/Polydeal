@@ -10,92 +10,145 @@
 //
 // -----------------------------------------------------------------------------
 
-// Read meshes in a program that uses Gmsh itself. The files have a view, that
-// is, data for post-processing. Its name is the same as that of a view of the
-// program, and its time step is one that the view of the program does not have,
-// so that Gmsh would put both into one view. The models, the view and the
-// options of the program must stay as they are, also if the mesh is rejected.
+// Read a mesh with all the supported 2D elements, and check that meshes with
+// errors are rejected.
+//
+//   4 --------- 5 --- 10 --- 6         element 1: polygon with the stored
+//   |           |            |           triangles around its inner node 8
+//   |     8     7 ---------- 9         element 2: quadrilateral 2 7 9 3
+//   |           |            |  \      element 3: polygon 7 9 6 10 5 without
+//   1 --------- 2 ---------- 3 - 11      stored triangles
+//                                      element 4: triangle 3 9 11
+// Node 7 is a hanging node of element 1, node 10 one of element 3. The elements
+// 2 and 4 are clockwise.
 
 #include <deal.II/base/exceptions.h>
 #include <deal.II/base/mpi.h>
 
+#include <deal.II/fe/fe_simplex_p.h>
+#include <deal.II/fe/mapping_fe.h>
+
+#include <deal.II/grid/grid_tools_cache.h>
 #include <deal.II/grid/tria.h>
 
+#include <agglomeration_handler.h>
 #include <gmsh.h>
 #include <gmsh_polytopal_io.h>
 
 #include <iostream>
+#include <map>
 #include <string>
 #include <vector>
 
 using namespace dealii;
 
-// Create a mesh with one or several polygons that have the same five nodes, and
-// a view with the values 1 to 5 at the nodes.
-int
-create_mesh_and_view(const std::string &name_of_model,
-                     const unsigned int n_polygons,
-                     const std::string &name_of_view,
-                     const int          time_step)
+// Start a new mesh with nodes that have the tags 1, 2, ...
+template <int dim>
+void
+create_nodes(const std::vector<Point<dim>> &points)
 {
-  gmsh::model::add(name_of_model);
-  gmsh::model::addDiscreteEntity(2, 1);
-  gmsh::model::mesh::addNodes(2,
-                              1,
-                              {1, 2, 3, 4, 5},
-                              {0, 0, 0, 2, 0, 0, 2, 1, 0, 1, 2, 0, 0, 1, 0});
-  for (unsigned int i = 1; i <= n_polygons; ++i)
-    gmsh::model::mesh::addPolygons(1, {i}, {1, 2, 3, 4, 5}, {5});
-
-  const int view = gmsh::view::add(name_of_view);
-  gmsh::view::addModelData(view,
-                           time_step,
-                           name_of_model,
-                           "NodeData",
-                           {1, 2, 3, 4, 5},
-                           {{1}, {2}, {3}, {4}, {5}});
-  return view;
+  gmsh::clear();
+  gmsh::model::addDiscreteEntity(dim, 1);
+  for (unsigned int i = 0; i < points.size(); ++i)
+    gmsh::model::mesh::addNodes(dim,
+                                1,
+                                {i + 1},
+                                {points[i][0],
+                                 points[i][1],
+                                 dim == 3 ? points[i][dim - 1] : 0.});
 }
 
 
 
-// Write a mesh and a view to a file and remove them from Gmsh.
+// Create the mesh above. The lower side is curve 1, the right side is curve 2
+// and the rest of the boundary is curve 3. Only the first two are in a physical
+// group, the second one with reversed orientation.
 void
-write_msh(const unsigned int n_polygons, const std::string &file_name)
+create_mesh()
 {
-  const int view = create_mesh_and_view("file", n_polygons, "solution", 1);
-  gmsh::view::write(view, file_name);
-  gmsh::view::remove(view);
-  gmsh::model::remove();
+  create_nodes<2>({{0, 0},
+                   {1, 0},
+                   {2, 0},
+                   {0, 1},
+                   {1, 1},
+                   {2, 1},
+                   {1, 0.5},
+                   {0.5, 0.5},
+                   {2, 0.5},
+                   {1.5, 1},
+                   {3, 0}});
+  for (const int curve : {1, 2, 3})
+    gmsh::model::addDiscreteEntity(1, curve);
+  gmsh::model::addPhysicalGroup(1, {1}, 21);
+  gmsh::model::addPhysicalGroup(1, {-2}, 22);
+  gmsh::model::addPhysicalGroup(2, {1}, 10);
+
+  const int line = 1, triangle = 2, quadrilateral = 3;
+  gmsh::model::mesh::addElementsByType(1,
+                                       line,
+                                       {11, 12, 13},
+                                       {1, 2, 2, 3, 3, 11});
+  gmsh::model::mesh::addElementsByType(2, line, {14, 15}, {11, 9, 9, 6});
+  gmsh::model::mesh::addElementsByType(3,
+                                       line,
+                                       {16, 17, 18},
+                                       {6, 10, 10, 5, 5, 4});
+  gmsh::model::mesh::addElementsByType(3, line, {19}, {4, 1});
+  gmsh::model::mesh::addElementsByType(1, triangle, {4}, {3, 9, 11});
+  gmsh::model::mesh::addElementsByType(1, quadrilateral, {2}, {2, 7, 9, 3});
+  gmsh::model::mesh::addPolygons(1,
+                                 {1, 3},
+                                 {1, 2, 7, 5, 4, 7, 9, 6, 10, 5},
+                                 {5, 5});
+  gmsh::model::mesh::setPolytopeSimplices(
+    {1}, {5}, {8, 1, 2, 8, 2, 7, 8, 7, 5, 8, 5, 4, 8, 4, 1});
 }
 
 
 
+// Write the mesh to a file and read it.
+template <int dim>
 void
-print_state_of_gmsh(const int view)
+test(const std::string &description)
 {
-  std::string name_of_model, name_of_view;
-  gmsh::model::getCurrent(name_of_model);
-  gmsh::view::option::getString(view, "Name", name_of_view);
-
-  std::vector<std::string> models;
-  gmsh::model::list(models);
-  std::vector<int> views;
-  gmsh::view::getTags(views);
-  double n_time_steps = 0, maximum = 0;
-  gmsh::view::option::getNumber(view, "NbTimeStep", n_time_steps);
-  gmsh::view::option::getNumber(view, "Max", maximum);
-
-  std::cout << "  model " << name_of_model << " of " << models.size()
-            << ", view " << name_of_view << " of " << views.size() << " with "
-            << n_time_steps << " time step and maximum " << maximum
-            << std::endl;
-  for (const std::string option :
-       {"General.AbortOnError", "General.Terminal", "General.Verbosity"})
+  gmsh::write("mesh.msh");
+  std::cout << description << std::endl;
+  try
     {
-      double value = 0;
-      gmsh::option::getNumber(option, value);
-      std::cout << "  " << option << " = " << value << std::endl;
+      Triangulation<dim> tria;
+      const auto physical_ids = GmshPolytopalIO::read_msh("mesh.msh", tria);
+
+      std::map<types::boundary_id, double> boundary;
+      for (const auto &face : tria.active_face_iterators())
+        if (face->at_boundary())
+          boundary[face->boundary_id()] += face->measure();
+      for (const auto &[id, measure] : boundary)
+        std::cout << "    boundary " << id << " has measure " << measure
+                  << std::endl;
+
+      // The cells of a polytope are also known after refining the mesh.
+      for (unsigned int i = 0; i < 2; ++i)
+        {
+          const MappingFE<dim>      mapping(FE_SimplexP<dim>(1));
+          GridTools::Cache<dim>     cached_tria(tria, mapping);
+          AgglomerationHandler<dim> ah(cached_tria);
+          GmshPolytopalIO::define_agglomerates(ah);
+          for (const auto &polytope : ah.polytope_iterators())
+            {
+              double volume = 0.;
+              for (const auto &cell : polytope->get_agglomerate())
+                volume += cell->measure();
+              std::cout << "    polytope " << polytope->index() << " has "
+                        << polytope->n_background_cells() << " cells, volume "
+                        << volume << " and physical tag "
+                        << physical_ids[polytope->index()] << std::endl;
+            }
+          tria.refine_global(1);
+        }
+    }
+  catch (const ExceptionBase &exception)
+    {
+      exception.print_info(std::cout);
     }
 }
 
@@ -106,41 +159,48 @@ main(int argc, char *argv[])
 {
   Utilities::MPI::MPI_InitFinalize mpi_initialization(argc, argv, 1);
   deal_II_exceptions::disable_abort_on_exception();
+  if (!gmsh::isInitialized())
+    gmsh::initialize(0, nullptr, false);
+  gmsh::option::setNumber("General.Verbosity", 2); // errors and warnings
+  gmsh::option::setNumber("Mesh.MshFileVersion", 4.2);
+  gmsh::option::setNumber("Mesh.SaveAll", 1); // also without a physical group
 
-  gmsh::initialize(0, nullptr, false);
+  create_mesh();
+  test<2>("All supported elements");
 
-  // read_msh() sets these options to other values while it runs.
-  gmsh::option::setNumber("General.AbortOnError", 2);
-  gmsh::option::setNumber("General.Terminal", 1);
-  gmsh::option::setNumber("General.Verbosity", 1);
+  create_mesh();
+  gmsh::model::mesh::removeElements(2, 1, {1});
+  gmsh::model::mesh::addPolygons(1, {1}, {1, 2, 5, 4}, {4});
+  test<2>("Hanging node 7 missing in element 1");
 
-  write_msh(1, "mesh.msh");
-  write_msh(2, "overlapping.msh");
+  create_mesh();
+  gmsh::model::mesh::removeElements(2, 1, {2});
+  test<2>("Element 2 missing");
 
-  const int view = create_mesh_and_view("program", 1, "solution", 0);
-  gmsh::model::add("other");
-  gmsh::model::setCurrent("program");
-  std::cout << "At the beginning" << std::endl;
-  print_state_of_gmsh(view);
+  create_mesh();
+  gmsh::model::mesh::removeElements(1, 3, {19});
+  test<2>("Left side of the boundary missing");
 
-  for (const std::string file_name : {"mesh.msh", "overlapping.msh"})
-    {
-      std::cout << file_name << std::endl;
-      try
-        {
-          Triangulation<2> tria;
-          const auto polytopes = GmshPolytopalIO::read_msh(file_name, tria);
-          std::cout << "  area " << polytopes.domain_measure << std::endl;
-        }
-      catch (const ExceptionBase &exception)
-        {
-          exception.print_info(std::cout);
-        }
-      print_state_of_gmsh(view);
-    }
+  // The same cube as a polyhedron and as a hexahedron
+  const std::vector<Point<3>> cube = {{0, 0, 0},
+                                      {1, 0, 0},
+                                      {1, 1, 0},
+                                      {0, 1, 0},
+                                      {0, 0, 1},
+                                      {1, 0, 1},
+                                      {1, 1, 1},
+                                      {0, 1, 1}};
+  create_nodes(cube);
+  gmsh::model::mesh::addPolyhedra(
+    1, {1}, {6}, {4, 4, 4, 4, 4, 4}, {1, 4, 3, 2, 5, 6, 7, 8, 1, 2, 6, 5,
+                                      2, 3, 7, 6, 3, 4, 8, 7, 4, 1, 5, 8});
+  test<3>("Polyhedron without stored tetrahedra");
 
-  // Use the view.
-  gmsh::view::write(view, "view.msh");
-  gmsh::finalize();
-  std::cout << "End" << std::endl;
+  create_nodes(cube);
+  const int hexahedron = 5;
+  gmsh::model::mesh::addElementsByType(1,
+                                       hexahedron,
+                                       {1},
+                                       {1, 2, 3, 4, 5, 6, 7, 8});
+  test<3>("Hexahedron");
 }

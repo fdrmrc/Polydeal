@@ -1,83 +1,20 @@
-Polytopes: 4, background cells: 11, vertices: 11
-  element 11, physical surface 10, area 1
-  element 12, physical surface 10, area 0.5
-  element 13, physical surface 10, area 0.5
-  element 14, physical surface 10, area 0.25
-Area of the domain: 2.25
-Smallest Jacobian: 0.25
-Decompositions computed by Gmsh: 1
-Boundary faces without id: 1
-Boundary 0 has length 1
-Boundary 1 has length 1
-Boundary 2 has length 3
-Boundary 3 has length 1.61803
-Boundary 4 has length 1
-Agglomerate 0 has 5 cells
-Agglomerate 1 has 2 cells
-Agglomerate 2 has 3 cells
-Agglomerate 3 has 1 cells
-Agglomerate 0 has 20 cells
-Agglomerate 1 has 8 cells
-Agglomerate 2 has 12 cells
-Agglomerate 3 has 4 cells
-Wrong agglomerates are rejected:
-    The agglomerate for element 11 does not have the measure of the element.
-
-All elements clockwise, physical groups reversed
-Polytopes: 4, background cells: 11, vertices: 11
-  element 11, physical surface 10, area 1
-  element 12, physical surface 10, area 0.5
-  element 13, physical surface 10, area 0.5
-  element 14, physical surface 10, area 0.25
-Area of the domain: 2.25
-Smallest Jacobian: 0.25
-Decompositions computed by Gmsh: 1
-Boundary faces without id: 1
-Boundary 0 has length 1
-Boundary 1 has length 1
-Boundary 2 has length 3
-Boundary 3 has length 1.61803
-Boundary 4 has length 1
-Agglomerate 0 has 5 cells
-Agglomerate 1 has 2 cells
-Agglomerate 2 has 3 cells
-Agglomerate 3 has 1 cells
-Agglomerate 0 has 20 cells
-Agglomerate 1 has 8 cells
-Agglomerate 2 has 12 cells
-Agglomerate 3 has 4 cells
-Wrong agglomerates are rejected:
-    The agglomerate for element 11 does not have the measure of the element.
-
-slit in element 11 from node 70 to 80: accepted, 4 polytopes with area 2.25
-very thin triangle in element 11: accepted, 4 polytopes with area 2.25
-element 14 refined towards node 110: accepted, 7 polytopes with area 2.25
-
-hanging node 70 missing in element 11: rejected
-    The mesh is not conforming: node 70 at (1 0.5) lies on the edge between the nodes 20 at (1 0) and 50 at (1 1), but it is not an end point of this edge.
-hanging node 70 only in the triangles of element 11: rejected
-    The triangles of element 11 do not have the same boundary edges as the element, see the edge between the nodes 20 and 50.
-second node at the position of node 70: rejected
-    The mesh is not conforming: node 70 at (1 0.5) lies on the edge between the nodes 20 at (1 0) and 71 at (1 0.5), but it is not an end point of this edge.
-triangle missing in element 11: rejected
-    The triangles of element 11 do not have the same boundary edges as the element, see the edge between the nodes 10 and 40.
-inner node of element 11 outside of it: rejected
-    The triangles of element 11 do not have the same boundary edges as the element, see the edge between the nodes 20 and 70.
-inner node of element 11 on its boundary: rejected
-    Element 11 has an inverted or degenerate triangle: nodes 80, 20, 70, determinant of the Jacobian 0.
-hole in element 11: rejected
-    The triangles of element 11 do not have the same boundary edges as the element, see the edge between the nodes 81 and 82.
-triangle 14 on the wrong side: rejected
-    Element 14 overlaps with another one at the edge between the nodes 30 and 90.
-triangle 15 inside of element 11: rejected
-    Element 11 overlaps with element 15.
-polygon with the tag of triangle 14: rejected
-    Gmsh reports a problem with changed.msh.
-line that is not an edge: rejected
-    Line 2 of the physical curve 2 is not an edge of a 2D element.
-line of second order: rejected
-    Element 1 has the type Line 3. Only polygons and lines, triangles and quadrilaterals of first order are supported.
-triangle 15 of second order: rejected
-    Element 15 has the type Triangle 6. Only polygons and lines, triangles and quadrilaterals of first order are supported.
-script instead of a mesh: rejected
-    script.geo is not a MSH file.
+2D
+  one agglomerate for each Voronoi cell: true
+  all of them have the physical tag 10: true
+  their faces enclose their volume: true
+  volume: 1
+  measure of boundary 1: 1
+  measure of boundary 2: 1
+  measure of boundary 3: 1
+  measure of boundary 4: 1
+3D
+  one agglomerate for each Voronoi cell: true
+  all of them have the physical tag 10: true
+  their faces enclose their volume: true
+  volume: 1
+  measure of boundary 1: 1
+  measure of boundary 2: 1
+  measure of boundary 3: 1
+  measure of boundary 4: 1
+  measure of boundary 5: 1
+  measure of boundary 6: 1
