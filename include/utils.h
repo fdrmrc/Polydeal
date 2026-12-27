@@ -14,6 +14,7 @@
 #ifndef utils_h
 #define utils_h
 
+#include <deal.II/base/enable_observer_pointer.h>
 #include <deal.II/base/point.h>
 #include <deal.II/base/quadrature_lib.h>
 
@@ -146,7 +147,8 @@ namespace Utils
     if constexpr (is_trilinos_matrix)
       dsp.reinit(locally_owned_dofs_fine,
                  locally_owned_dofs_coarse,
-                 tria.get_mpi_communicator());
+                 tria.get_mpi_communicator(),
+                 /*n_entries_per_row=*/types::global_dof_index(0));
     else
       dsp.reinit(fine_agglo_dh.n_dofs(),
                  coarse_agglo_dh.n_dofs(),
@@ -390,7 +392,7 @@ namespace Utils
               int n_q_points,
               int n_components,
               typename number = double>
-    class LaplaceOperatorDG : public Subscriptor
+    class LaplaceOperatorDG : public EnableObserverPointer
     {
     public:
       using value_type          = number;
@@ -609,7 +611,8 @@ namespace Utils
               data.get_mg_level() != numbers::invalid_unsigned_int ?
                 dof_handler.locally_owned_mg_dofs(data.get_mg_level()) :
                 dof_handler.locally_owned_dofs(),
-              data.get_task_info().communicator);
+              data.get_task_info().communicator,
+              /*n_entries_per_row=*/types::global_dof_index(0));
 
             if (data.get_mg_level() != numbers::invalid_unsigned_int)
               MGTools::make_flux_sparsity_pattern(dof_handler,
@@ -1123,7 +1126,7 @@ namespace Utils
               int n_q_points,
               int n_components,
               typename number = double>
-    class MonodomainOperatorDG : public Subscriptor
+    class MonodomainOperatorDG : public EnableObserverPointer
     {
     public:
       using value_type          = number;
@@ -1524,7 +1527,8 @@ namespace Utils
               data.get_mg_level() != numbers::invalid_unsigned_int ?
                 dof_handler.locally_owned_mg_dofs(data.get_mg_level()) :
                 dof_handler.locally_owned_dofs(),
-              data.get_task_info().communicator);
+              data.get_task_info().communicator,
+              /*n_entries_per_row=*/types::global_dof_index(0));
 
             if (data.get_mg_level() != numbers::invalid_unsigned_int)
               MGTools::make_flux_sparsity_pattern(dof_handler,

@@ -59,14 +59,14 @@ namespace dealii
     std::vector<TrilinosWrappers::SparseMatrix *> transfer_matrices;
 
     /**
-     * LinearOperatorMG for each level, storing Galerkin projections.
+     * LinearOperator for each level, storing Galerkin projections.
      */
-    std::vector<LinearOperatorMG<VectorType, VectorType>> level_operators;
+    std::vector<LinearOperator<VectorType, VectorType>> level_operators;
 
     /**
      * For matrix-free operator evaluation
      */
-    LinearOperatorMG<VectorType, VectorType> mf_linear_operator;
+    LinearOperator<VectorType, VectorType> mf_linear_operator;
 
   public:
     /**

@@ -934,7 +934,9 @@ AgglomerationHandler<dim, spacedim>::create_agglomeration_sparsity_pattern(
                locally_relevant_dofs);
   else if constexpr (std::is_same_v<SparsityPatternType,
                                     TrilinosWrappers::SparsityPattern>)
-    dsp.reinit(locally_owned_dofs, communicator);
+    dsp.reinit(locally_owned_dofs,
+               communicator,
+               /*n_entries_per_row=*/types::global_dof_index(0));
   else
     AssertThrow(false, ExcNotImplemented());
 

@@ -26,6 +26,7 @@
 #include <deal.II/grid/grid_in.h>
 
 #include <deal.II/lac/la_parallel_vector.h>
+#include <deal.II/lac/packaged_operation.h>
 #include <deal.II/lac/trilinos_sparse_matrix.h>
 #include <deal.II/lac/trilinos_vector.h>
 
@@ -40,7 +41,6 @@
 #include <agglomeration_handler.h>
 #include <agglomerator.h>
 #include <multigrid_amg.h>
-#include <packaged_operation_for_mg.h>
 #include <poly_utils.h>
 
 using namespace dealii;
