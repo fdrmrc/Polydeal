@@ -41,10 +41,10 @@ DEAL_II_NAMESPACE_OPEN
  * assigned directly, in which case m() and n() return zero unless the sizes
  * are set by hand through @p n_rows and @p n_cols.
  */
-template <
-  typename Range   = Vector<double>,
-  typename Domain  = Range,
-  typename Payload = internal::LinearOperatorImplementation::EmptyPayload>
+template <typename Range  = Vector<double>,
+          typename Domain = Range,
+          typename Payload =
+            internal::LinearOperatorImplementation::EmptyPayload>
 class LinearOperatorMG : public LinearOperator<Range, Domain, Payload>,
                          public EnableObserverPointer
 {
@@ -112,7 +112,8 @@ public:
  * As for linear_operator(), the returned object stores a reference to
  * @p matrix, which must therefore outlive it.
  */
-template <typename Range = Vector<double>, typename Domain = Range,
+template <typename Range  = Vector<double>,
+          typename Domain = Range,
           typename Matrix>
 LinearOperatorMG<Range, Domain>
 linear_operator_mg(const Matrix &matrix)
@@ -124,7 +125,7 @@ linear_operator_mg(const Matrix &matrix)
 
 #ifndef DOXYGEN
 // Never capture a reference to a temporary.
-template <typename Range = Vector<double>,
+template <typename Range  = Vector<double>,
           typename Domain = Range,
           typename Matrix,
           typename = std::enable_if_t<!std::is_lvalue_reference_v<Matrix>>>

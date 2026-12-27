@@ -81,40 +81,8 @@ The following features are currently supported:
 * Different agglomeration strategies.
 
 
-## Citations
-Part of the algorithms have been described in the following publication: [*R3MG: R-tree based agglomeration of polytopal grids with applications to multilevel methods.*](https://www.sciencedirect.com/science/article/abs/pii/S0021999125000567)
-```
-@article{FEDER2025113773,
-title = {R3MG: R-tree based agglomeration of polytopal grids with applications to multilevel methods},
-journal = {Journal of Computational Physics},
-volume = {526},
-pages = {113773},
-year = {2025},
-issn = {0021-9991},
-doi = {https://doi.org/10.1016/j.jcp.2025.113773},
-author = {Marco Feder and Andrea Cangiani and Luca Heltai},
-keywords = {Polytopal grids, Agglomeration, Discontinuous Galerkin, Multilevel methods, Spatial data structures}
-}
-```
-
-If you use the multilevel method implemented in this library, please cite the paper: [An agglomeration-based multigrid solver for the discontinuous Galerkin discretization of cardiac electrophysiology](https://doi.org/10.1016/j.cma.2026.119298):
-
-```
-@article{FEDER2026119298,
-title = {An agglomeration-based multigrid solver for the discontinuous Galerkin discretization of cardiac electrophysiology},
-journal = {Computer Methods in Applied Mechanics and Engineering},
-volume = {462},
-pages = {119298},
-year = {2026},
-issn = {0045-7825},
-doi = {https://doi.org/10.1016/j.cma.2026.119298},
-author = {Marco Feder and Pasquale Claudio Africa},
-keywords = {Agglomeration, Preconditioning, Iterative solvers, Multilevel methods, Discontinuous Galerkin methods, Monodomain model, Cardiac electrophysiology}
-}
-```
-
-
 ## Building polyDEAL
+
 Assuming deal.II is installed on your machine and meets the requirements above, all is required to do is:
 
 ```bash
@@ -140,6 +108,14 @@ The regression tests require `numdiff` on `PATH`, or its installation prefix pas
 as `-DNUMDIFF_DIR=/path/to/numdiff`.
 
 </details>
+
+### VS Code Dev Container
+Alternatively, you can install Docker and the [Dev Containers extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers), then run **Dev Containers: Reopen in Container** in VS Code. The [container](.devcontainer/devcontainer.json) includes **deal.II 9.8.0**. Once CMake finishes configuring, run:
+
+```bash
+cmake --build build-container
+ctest --test-dir build-container --output-on-failure
+```
 
 ### Examples
 Example applications are shown in the ```examples/``` directory. To build and run one of the examples, say ```diffusion_reaction.cc```, it is sufficient the following:
@@ -230,6 +206,38 @@ under the supervision of
 - [ Prof. Luca Heltai](https://luca-heltai.github.io/) ([@luca-heltai](https://github.com/luca-heltai)), SISSA, IT. (Now at University of Pisa, IT)
 
 
+
+## Citations
+Part of the algorithms have been described in the following publication: [*R3MG: R-tree based agglomeration of polytopal grids with applications to multilevel methods.*](https://www.sciencedirect.com/science/article/abs/pii/S0021999125000567)
+```
+@article{FEDER2025113773,
+title = {R3MG: R-tree based agglomeration of polytopal grids with applications to multilevel methods},
+journal = {Journal of Computational Physics},
+volume = {526},
+pages = {113773},
+year = {2025},
+issn = {0021-9991},
+doi = {https://doi.org/10.1016/j.jcp.2025.113773},
+author = {Marco Feder and Andrea Cangiani and Luca Heltai},
+keywords = {Polytopal grids, Agglomeration, Discontinuous Galerkin, Multilevel methods, Spatial data structures}
+}
+```
+
+If you use the multilevel method implemented in this library, please cite the paper: [An agglomeration-based multigrid solver for the discontinuous Galerkin discretization of cardiac electrophysiology](https://doi.org/10.1016/j.cma.2026.119298):
+
+```
+@article{FEDER2026119298,
+title = {An agglomeration-based multigrid solver for the discontinuous Galerkin discretization of cardiac electrophysiology},
+journal = {Computer Methods in Applied Mechanics and Engineering},
+volume = {462},
+pages = {119298},
+year = {2026},
+issn = {0045-7825},
+doi = {https://doi.org/10.1016/j.cma.2026.119298},
+author = {Marco Feder and Pasquale Claudio Africa},
+keywords = {Agglomeration, Preconditioning, Iterative solvers, Multilevel methods, Discontinuous Galerkin methods, Monodomain model, Cardiac electrophysiology}
+}
+```
 
 
 ## Contributing

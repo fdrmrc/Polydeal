@@ -1,29 +1,16 @@
-FROM heltai/dealii:vscode
+FROM dealii/dealii:v9.8.0-noble@sha256:07ee81e527aaa1278289c7e8e05439a674a13c129fb3c5f72c357fe875fa06d3 AS ci
 
-ARG REMOTE_USER=fsi
-ARG UID=1000
-ARG GID=1000
+# Use the version targeted by .clang-format instead of the image's newer formatter.
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends clang-format-16 \
+    && ln -sf /usr/bin/clang-format-16 /usr/local/bin/clang-format \
+    && rm -rf /var/lib/apt/lists
+USER dealii
 
-RUN grep -q $GID /etc/group || groupadd -g $GID $REMOTE_USER
-RUN grep -q $UID /etc/passwd || adduser --disabled-password --gecos '' --uid $UID --gid $GID $REMOTE_USER
-# make sure we rename the user in case it already existed
-RUN [ `id -nu $UID` == "$REMOTE_USER" ] || usermod -l $REMOTE_USER `id -nu $UID`
-RUN adduser $REMOTE_USER sudo
+FROM ci AS development
 
-#make sure everything is in place
-RUN mkdir -p /home/$REMOTE_USER
-RUN chown -R $UID:$GID /home/$REMOTE_USER
-
-RUN echo "* hard core 0" >>  /etc/security/limits.conf
-RUN echo "* soft core 0" >>  /etc/security/limits.conf
-RUN echo "fs.suid_dumpable=0" >> /etc/sysctl.conf
-RUN echo "kernel.core_pattern=|/bin/false" >> /etc/sysctl.conf
-RUN sysctl -p /etc/sysctl.conf
-
-USER $REMOTE_USER
-RUN mkdir -p /home/$REMOTE_USER/.ssh
-RUN mkdir -p /home/$REMOTE_USER/.vscode-server-insiders/extensions
-RUN mkdir -p /home/$REMOTE_USER/.vscode-server/extensions
-ENV HOME /home/$REMOTE_USER
-ENV USER $REMOTE_USER
-WORKDIR $HOME
+# Free UID/GID 1000 so Dev Containers can map dealii to the Linux host user.
+USER root
+RUN userdel ubuntu
+USER dealii
