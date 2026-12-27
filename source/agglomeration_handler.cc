@@ -186,14 +186,6 @@ AgglomerationHandler<dim, spacedim>::define_agglomerate_with_check(
   std::vector<std::vector<types::global_cell_index>> connected_components;
   Utils::compute_connected_components(g, connected_components);
 
-  // Be verbose in debug mode
-#ifdef AGGLO_DEBUG
-  if (connected_components.size() > 1)
-    std::cout << "Disconnected elements. Connected components will be "
-                 "computed and agglomerated together."
-              << std::endl;
-#endif
-
   // Get connected components and define one agglomerate for each one of them.
   std::vector<typename Triangulation<dim>::active_cell_iterator> agglomerate;
   for (const auto &comp : connected_components)
