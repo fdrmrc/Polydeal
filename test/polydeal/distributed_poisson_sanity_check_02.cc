@@ -449,7 +449,7 @@ main(int argc, char *argv[])
 
                     } // only once
                       // not on boundary
-                }     // every face
+                } // every face
             }
         } // locally owned
     }

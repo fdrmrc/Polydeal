@@ -734,7 +734,7 @@ namespace OseenNamespace
         const unsigned int current_dofs_per_cell =
           polytope->get_fe().dofs_per_cell;
         FullMatrix<double>                   cell_matrix(current_dofs_per_cell,
-                                       current_dofs_per_cell);
+                                                         current_dofs_per_cell);
         Vector<double>                       cell_rhs(current_dofs_per_cell);
         std::vector<types::global_dof_index> local_dof_indices(
           current_dofs_per_cell);
@@ -773,8 +773,8 @@ namespace OseenNamespace
                     cell_matrix(i, j) +=
                       (viscosity_nu * scalar_product(grad_phi_u[i],
                                                      grad_phi_u[j]) // + ν ∇v:∇u
-                       - div_phi_u[i] * phi_p[j] // - ∇·v p
-                       + phi_p[i] * div_phi_u[j] // + ∇·u q
+                       - div_phi_u[i] * phi_p[j]                    // - ∇·v p
+                       + phi_p[i] * div_phi_u[j]                    // + ∇·u q
                        +
                        phi_u[i] * (grad_phi_u[j] * beta[q_index]) // + v· (β·∇)u
                        ) *
@@ -823,7 +823,7 @@ namespace OseenNamespace
                 double tau_cell = (viscosity_nu) * (deg_v_current + 1) *
                                   (deg_v_current + dim) /
                                   std::fabs(polytope->diameter());
-                double sigma_v = penalty_constant_v * tau_cell;
+                double sigma_v  = penalty_constant_v * tau_cell;
 
                 for (unsigned int q_index : fe_face.quadrature_point_indices())
                   {
@@ -1005,9 +1005,9 @@ namespace OseenNamespace
                     double tau_current = (viscosity_nu) * (deg_v_current + 1) *
                                          (deg_v_current + dim) /
                                          std::fabs(polytope->diameter());
-                    double tau_neigh = (viscosity_nu) * (deg_v_neigh + 1) *
-                                       (deg_v_neigh + dim) /
-                                       std::fabs(neigh_polytope->diameter());
+                    double tau_neigh   = (viscosity_nu) * (deg_v_neigh + 1) *
+                                         (deg_v_neigh + dim) /
+                                         std::fabs(neigh_polytope->diameter());
                     double sigma_v =
                       penalty_constant_v * std::max(tau_current, tau_neigh);
 

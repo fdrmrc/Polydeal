@@ -72,7 +72,7 @@ public:
   using VectorType          = LinearAlgebra::distributed::Vector<number>;
 
 
-  LaplaceOperatorDGSystemMatrix(){};
+  LaplaceOperatorDGSystemMatrix() {};
 
   void
   reinit(const Mapping<dim>    &mapping,
@@ -775,8 +775,7 @@ fill_interpolation_matrix(
     std::is_same_v<MatrixType, TrilinosWrappers::MPI::Vector>;
 
   [[maybe_unused]]
-  typename std::conditional_t<!is_trilinos_matrix, SparsityPattern, void *>
-    sp;
+  typename std::conditional_t<!is_trilinos_matrix, SparsityPattern, void *> sp;
 
   // Get some info from the handler
   const DoFHandler<dim, spacedim> &agglo_dh = agglomeration_handler.agglo_dh;

@@ -1032,7 +1032,7 @@ namespace StokesDarcyNamespace
                     double tau_cell = (viscosity_nu) * (deg_v_current + 1) *
                                       (deg_v_current + dim) /
                                       std::fabs(polytope->diameter());
-                    double sigma_v = penalty_constant_v * tau_cell;
+                    double sigma_v  = penalty_constant_v * tau_cell;
 
                     for (unsigned int q_index :
                          fe_face.quadrature_point_indices())

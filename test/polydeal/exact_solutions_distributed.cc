@@ -615,8 +615,8 @@ do_test()
 
 
                     } // only once
-                }     // internal face
-            }         // face loop
+                } // internal face
+            } // face loop
 
           constraints.distribute_local_to_global(cell_matrix,
                                                  cell_rhs,

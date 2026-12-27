@@ -353,11 +353,11 @@ Poisson<dim>::assemble_system()
                             update_quadrature_points);
 
   FEFaceValues<dim>  fe_face1(mapping,
-                             dg_fe,
-                             QGauss<dim - 1>(quadrature_degree),
-                             update_values | update_JxW_values |
-                               update_gradients | update_quadrature_points |
-                               update_normal_vectors);
+                              dg_fe,
+                              QGauss<dim - 1>(quadrature_degree),
+                              update_values | update_JxW_values |
+                                update_gradients | update_quadrature_points |
+                                update_normal_vectors);
   const unsigned int dofs_per_cell = dg_fe.n_dofs_per_cell();
 
   FullMatrix<double> cell_matrix(dofs_per_cell, dofs_per_cell);

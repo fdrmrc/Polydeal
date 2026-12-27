@@ -27,6 +27,8 @@
 #include <deal.II/boost_adaptors/point.h>
 #include <deal.II/boost_adaptors/segment.h>
 
+#include <deal.II/cgal/point_conversion.h>
+
 #include <deal.II/distributed/tria.h>
 
 #include <deal.II/dofs/dof_handler.h>
@@ -48,8 +50,6 @@
 #include <boost/geometry/index/detail/rtree/utilities/print.hpp>
 #include <boost/geometry/index/rtree.hpp>
 #include <boost/geometry/strategies/strategies.hpp>
-
-#include <deal.II/cgal/point_conversion.h>
 
 #ifdef DEAL_II_WITH_TRILINOS
 #  include <EpetraExt_RowMatrixOut.h>
@@ -897,8 +897,8 @@ namespace dealii::PolyUtils
   constexpr_pow(T num, unsigned int pow)
   {
     return (pow >= sizeof(unsigned int) * 8) ? 0 :
-           pow == 0                          ? 1 :
-                                               num * constexpr_pow(num, pow - 1);
+           pow == 0 ? 1 :
+                      num * constexpr_pow(num, pow - 1);
   }
 
 
@@ -1230,9 +1230,9 @@ namespace dealii::PolyUtils
               output_fe->n_dofs_per_cell();
             Quadrature<dim> quad(output_fe->get_unit_support_points());
             FEValues<dim>   output_fe_values(mapping,
-                                           *output_fe,
-                                           quad,
-                                           update_quadrature_points);
+                                             *output_fe,
+                                             quad,
+                                             update_quadrature_points);
 
             std::vector<types::global_dof_index> local_dof_indices(
               dofs_per_cell);
@@ -2184,9 +2184,9 @@ namespace dealii::PolyUtils
                             constraints.distribute_local_to_global(
                               M22, local_dof_indices_neighbor, system_matrix);
                           } // ghosted polytope case
-                      }     // only once
-                  }         // internal face
-              }             // face loop
+                      } // only once
+                  } // internal face
+              } // face loop
             constraints.distribute_local_to_global(cell_matrix,
                                                    local_dof_indices,
                                                    system_matrix);
@@ -2247,11 +2247,11 @@ namespace dealii::PolyUtils
 
     const unsigned int quadrature_degree = fe_dg.degree + 1;
     FEFaceValues<dim>  fe_faces0(mapping,
-                                fe_dg,
-                                QGaussSimplex<dim - 1>(quadrature_degree),
-                                update_values | update_JxW_values |
-                                  update_gradients | update_quadrature_points |
-                                  update_normal_vectors);
+                                 fe_dg,
+                                 QGaussSimplex<dim - 1>(quadrature_degree),
+                                 update_values | update_JxW_values |
+                                   update_gradients | update_quadrature_points |
+                                   update_normal_vectors);
 
 
     FEValues<dim> fe_values(mapping,
@@ -2261,11 +2261,11 @@ namespace dealii::PolyUtils
                               update_gradients | update_quadrature_points);
 
     FEFaceValues<dim>  fe_faces1(mapping,
-                                fe_dg,
-                                QGaussSimplex<dim - 1>(quadrature_degree),
-                                update_values | update_JxW_values |
-                                  update_gradients | update_quadrature_points |
-                                  update_normal_vectors);
+                                 fe_dg,
+                                 QGaussSimplex<dim - 1>(quadrature_degree),
+                                 update_values | update_JxW_values |
+                                   update_gradients | update_quadrature_points |
+                                   update_normal_vectors);
     const unsigned int dofs_per_cell = fe_dg.n_dofs_per_cell();
 
     FullMatrix<double> cell_matrix(dofs_per_cell, dofs_per_cell);
@@ -2450,7 +2450,7 @@ namespace dealii::PolyUtils
                           M22, local_dof_indices_neighbor, system_matrix);
 
                       } // check idx neighbors
-                  }     // over faces
+                  } // over faces
               }
             constraints.distribute_local_to_global(cell_matrix,
                                                    cell_rhs,
