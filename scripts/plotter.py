@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 from numpy import genfromtxt
 import pylab as pl
@@ -41,12 +43,7 @@ for file in files:
     grids.append(genfromtxt(file, delimiter=','))
 
 
-counter = 0
-len_prefix = 15
-len_suffix = 4
-
-
-for grid in grids:
+for file, grid in zip(files, grids):
     lines = []
     for x1,y1,x2,y2 in grid:
         lines.append([(x1,y1),(x2,y2)])
@@ -57,5 +54,4 @@ for grid in grids:
     ax.autoscale()
     ax.margins(0.1)
     ax.set_axis_off()
-    fig.savefig(files[counter][len_prefix:-len_suffix]+".pdf")
-    counter+=1
+    fig.savefig(Path(file).with_suffix(".pdf").name)
