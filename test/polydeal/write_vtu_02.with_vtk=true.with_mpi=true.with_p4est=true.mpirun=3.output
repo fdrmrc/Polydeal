@@ -1,0 +1,23 @@
+    <DataSet timestep="0" group="" part="0" file="solution_0000.pvtu"/>
+    <DataSet timestep="0.25" group="" part="0" file="solution_0001.pvtu"/>
+    <DataSet timestep="0.5" group="" part="0" file="solution_0002.pvtu"/>
+solution_0000.pvtu: compressed with ZLib: no, u from 0 to 0
+solution_0001.pvtu: compressed with ZLib: yes, u from 0.25 to 0.25
+solution_0002.pvtu: compressed with ZLib: yes, u from 0.5 to 0.5
+<?xml version="1.0"?>
+<VTKFile type="PUnstructuredGrid" version="0.1" byte_order="LittleEndian">
+  <PUnstructuredGrid GhostLevel="0">
+    <PPointData>
+      <PDataArray type="Float64" Name="u" NumberOfComponents="1"/>
+    </PPointData>
+    <PCellData>
+      <PDataArray type="Int32" Name="polytope_id" NumberOfComponents="1"/>
+      <PDataArray type="Int32" Name="subdomain" NumberOfComponents="1"/>
+    </PCellData>
+    <PPoints>
+      <PDataArray type="Float64" NumberOfComponents="3"/>
+    </PPoints>
+    <Piece Source="solution_0002.0.vtu"/>
+    <Piece Source="solution_0002.1.vtu"/>
+  </PUnstructuredGrid>
+</VTKFile>

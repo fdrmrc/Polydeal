@@ -110,16 +110,18 @@ namespace dealii::GmshPolytopalIO
     for (const auto &[id, cells] : polytopes)
       agglomeration_handler.define_agglomerate(cells);
 
+#  ifdef AGGLO_DEBUG
     const MPI_Comm     communicator = triangulation.get_mpi_communicator();
     const unsigned int n_agglomerates =
       Utilities::MPI::sum(agglomeration_handler.n_agglomerates(), communicator);
     const unsigned int n_polytopes =
       1 + Utilities::MPI::max(polytopes.empty() ? 0 : polytopes.rbegin()->first,
                               communicator);
-    AssertThrow(n_agglomerates == n_polytopes,
-                ExcMessage("There are " + std::to_string(n_agglomerates) +
-                           " agglomerates for " + std::to_string(n_polytopes) +
-                           " polytopes."));
+    Assert(n_agglomerates == n_polytopes,
+           ExcMessage("There are " + std::to_string(n_agglomerates) +
+                      " agglomerates for " + std::to_string(n_polytopes) +
+                      " polytopes."));
+#  endif
   }
 } // namespace dealii::GmshPolytopalIO
 
