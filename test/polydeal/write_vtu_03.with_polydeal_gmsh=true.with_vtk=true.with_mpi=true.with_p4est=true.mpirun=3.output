@@ -1,0 +1,10 @@
+Running with voronoi_0.msh on 3 MPI processes
+  Number of polytopes: 143
+  Number of degrees of freedom: 429
+  L2 error: 0.04075
+  Polytopes in solution_2d_0.pvtu: 143
+Running with voronoi_3d_0.msh on 3 MPI processes
+  Number of polytopes: 146
+  Number of degrees of freedom: 584
+  L2 error: 0.1669
+  Polytopes in solution_3d_0.pvtu: 146
