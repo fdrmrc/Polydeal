@@ -1,0 +1,68 @@
+2d_all_n_groups_0_007.pvtu: double u[1] int polytope_id[1] int subdomain[1]
+    2d_all_n_groups_0_007.0.vtu: same arrays, subdomains: 0
+    2d_all_n_groups_0_007.1.vtu: same arrays, subdomains: 1
+    these are the files in the folder: yes
+    8 polytopes in subdomains: 0 1, right number for each process: yes
+    12 cells and 52 points, same as on one process: yes
+3d_all_n_groups_0_007.pvtu: double u[1] int polytope_id[1] int subdomain[1]
+    3d_all_n_groups_0_007.0.vtu: same arrays, subdomains: 0
+    3d_all_n_groups_0_007.1.vtu: same arrays, subdomains: 1
+    these are the files in the folder: yes
+    16 polytopes in subdomains: 0 1, right number for each process: yes
+    40 cells and 312 points, same as on one process: yes
+2d_all_n_groups_1_007.pvtu: double u[1] int polytope_id[1] int subdomain[1]
+    2d_all_n_groups_1_007.0.vtu: same arrays, subdomains: 0 1
+    these are the files in the folder: yes
+    8 polytopes in subdomains: 0 1, right number for each process: yes
+    12 cells and 52 points, same as on one process: yes
+3d_all_n_groups_1_007.pvtu: double u[1] int polytope_id[1] int subdomain[1]
+    3d_all_n_groups_1_007.0.vtu: same arrays, subdomains: 0 1
+    these are the files in the folder: yes
+    16 polytopes in subdomains: 0 1, right number for each process: yes
+    40 cells and 312 points, same as on one process: yes
+2d_all_n_groups_2_007.pvtu: double u[1] int polytope_id[1] int subdomain[1]
+    2d_all_n_groups_2_007.0.vtu: same arrays, subdomains: 0
+    2d_all_n_groups_2_007.1.vtu: same arrays, subdomains: 1
+    these are the files in the folder: yes
+    8 polytopes in subdomains: 0 1, right number for each process: yes
+    12 cells and 52 points, same as on one process: yes
+3d_all_n_groups_2_007.pvtu: double u[1] int polytope_id[1] int subdomain[1]
+    3d_all_n_groups_2_007.0.vtu: same arrays, subdomains: 0
+    3d_all_n_groups_2_007.1.vtu: same arrays, subdomains: 1
+    these are the files in the folder: yes
+    16 polytopes in subdomains: 0 1, right number for each process: yes
+    40 cells and 312 points, same as on one process: yes
+2d_last_n_groups_0_007.pvtu: double p[1] double u[3] int polytope_id[1] int subdomain[1]
+    2d_last_n_groups_0_007.0.vtu: same arrays, subdomains:
+    2d_last_n_groups_0_007.1.vtu: same arrays, subdomains: 1
+    these are the files in the folder: yes
+    2 polytopes in subdomains: 1, right number for each process: yes
+    2 cells and 12 points, same as on one process: yes
+3d_last_n_groups_0_007.pvtu: double p[1] double u[3] int polytope_id[1] int subdomain[1]
+    3d_last_n_groups_0_007.0.vtu: same arrays, subdomains:
+    3d_last_n_groups_0_007.1.vtu: same arrays, subdomains: 1
+    these are the files in the folder: yes
+    2 polytopes in subdomains: 1, right number for each process: yes
+    2 cells and 32 points, same as on one process: yes
+2d_last_n_groups_1_007.pvtu: double p[1] double u[3] int polytope_id[1] int subdomain[1]
+    2d_last_n_groups_1_007.0.vtu: same arrays, subdomains: 1
+    these are the files in the folder: yes
+    2 polytopes in subdomains: 1, right number for each process: yes
+    2 cells and 12 points, same as on one process: yes
+3d_last_n_groups_1_007.pvtu: double p[1] double u[3] int polytope_id[1] int subdomain[1]
+    3d_last_n_groups_1_007.0.vtu: same arrays, subdomains: 1
+    these are the files in the folder: yes
+    2 polytopes in subdomains: 1, right number for each process: yes
+    2 cells and 32 points, same as on one process: yes
+2d_last_n_groups_2_007.pvtu: double p[1] double u[3] int polytope_id[1] int subdomain[1]
+    2d_last_n_groups_2_007.0.vtu: same arrays, subdomains:
+    2d_last_n_groups_2_007.1.vtu: same arrays, subdomains: 1
+    these are the files in the folder: yes
+    2 polytopes in subdomains: 1, right number for each process: yes
+    2 cells and 12 points, same as on one process: yes
+3d_last_n_groups_2_007.pvtu: double p[1] double u[3] int polytope_id[1] int subdomain[1]
+    3d_last_n_groups_2_007.0.vtu: same arrays, subdomains:
+    3d_last_n_groups_2_007.1.vtu: same arrays, subdomains: 1
+    these are the files in the folder: yes
+    2 polytopes in subdomains: 1, right number for each process: yes
+    2 cells and 32 points, same as on one process: yes

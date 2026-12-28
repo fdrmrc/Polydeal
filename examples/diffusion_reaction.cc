@@ -423,6 +423,8 @@ DiffusionReactionProblem<dim>::assemble_system()
 {
   constraints.close();
 
+  ah->distribute_agglomerated_dofs(fe_dg);
+
   const unsigned int quadrature_degree      = fe_dg.get_degree() + 1;
   const unsigned int face_quadrature_degree = fe_dg.get_degree() + 1;
 #ifdef HEX
@@ -438,8 +440,6 @@ DiffusionReactionProblem<dim>::assemble_system()
                              update_values,
                            QGaussSimplex<dim - 1>(face_quadrature_degree));
 #endif
-
-  ah->distribute_agglomerated_dofs(fe_dg);
 
   TrilinosWrappers::SparsityPattern dsp;
   ah->create_agglomeration_sparsity_pattern(dsp);
@@ -852,7 +852,7 @@ main(int argc, char *argv[])
   const unsigned int n_local_agglomerates = 10;
   const double       reaction_coefficient = .5;
 #ifdef HEX
-  for (unsigned int degree : {1, 2, 3, 4})
+  for (unsigned int degree : {1, 2})
 #else
   for (unsigned int degree : {1, 2, 3}) // degree > 4 not implemented
 #endif

@@ -811,13 +811,13 @@ IonicModel<dim>::setup_multigrid()
           ->define_agglomerate(cells_per_subdomain[i]);
 
       agglomeration_handlers[extraction_level - starting_level]
+        ->distribute_agglomerated_dofs(dg_fe);
+      agglomeration_handlers[extraction_level - starting_level]
         ->initialize_fe_values(QGauss<dim>(dg_fe.degree + 1),
                                update_values | update_gradients |
                                  update_JxW_values | update_quadrature_points,
                                QGauss<dim - 1>(dg_fe.degree + 1),
                                update_JxW_values);
-      agglomeration_handlers[extraction_level - starting_level]
-        ->distribute_agglomerated_dofs(dg_fe);
     }
 
   // Compute two-level transfers between agglomeration handlers

@@ -453,13 +453,13 @@ TestMGMatrix<dim>::agglomerate_and_compute_level_matrices()
   for (std::size_t i = 0; i < cells_per_subdomain_fine.size(); ++i)
     agglomeration_handler->define_agglomerate(cells_per_subdomain_fine[i]);
 
+  agglomeration_handler->distribute_agglomerated_dofs(fe_dg);
   agglomeration_handler->initialize_fe_values(
     QGauss<dim>(degree_finite_element + 1),
     update_values | update_gradients | update_JxW_values |
       update_quadrature_points,
     QGauss<dim - 1>(degree_finite_element + 1),
     update_JxW_values);
-  agglomeration_handler->distribute_agglomerated_dofs(fe_dg);
 
   pcout << "Distributed DoFs" << std::endl;
 

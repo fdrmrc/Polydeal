@@ -295,13 +295,13 @@ DistributedHierarchyTest<dim>::setup_agglomerated_problem()
   for (std::size_t i = 0; i < cells_per_material_id.size(); ++i)
     ah_coarse->define_agglomerate(cells_per_material_id[i]);
 
+  ah_coarse->distribute_agglomerated_dofs(fe_dg);
   ah_coarse->initialize_fe_values(QGauss<dim>(3),
                                   update_values | update_gradients |
                                     update_JxW_values |
                                     update_quadrature_points,
                                   QGauss<dim - 1>(3),
                                   update_JxW_values);
-  ah_coarse->distribute_agglomerated_dofs(fe_dg);
   pcout << "Distributed coarse DoFs" << std::endl;
 
   /////////////////////////////////////////////////////////////////////////////
@@ -339,12 +339,12 @@ DistributedHierarchyTest<dim>::setup_agglomerated_problem()
   for (std::size_t i = 0; i < cells_per_subdomain_fine.size(); ++i)
     ah_fine->define_agglomerate(cells_per_subdomain_fine[i]);
 
+  ah_fine->distribute_agglomerated_dofs(fe_dg);
   ah_fine->initialize_fe_values(QGauss<dim>(3),
                                 update_values | update_gradients |
                                   update_JxW_values | update_quadrature_points,
                                 QGauss<dim - 1>(3),
                                 update_JxW_values);
-  ah_fine->distribute_agglomerated_dofs(fe_dg);
 
   pcout << "Distributed fine DoFs" << std::endl;
 
