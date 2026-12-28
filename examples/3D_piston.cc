@@ -496,6 +496,8 @@ DiffusionReactionProblem<dim>::assemble_system()
 {
   constraints.close();
 
+  ah->distribute_agglomerated_dofs(fe_dg);
+
   const unsigned int quadrature_degree      = fe_dg.get_degree() + 1;
   const unsigned int face_quadrature_degree = fe_dg.get_degree() + 1;
   ah->initialize_fe_values(QGauss<dim>(quadrature_degree),
@@ -503,9 +505,6 @@ DiffusionReactionProblem<dim>::assemble_system()
                              update_JxW_values | update_quadrature_points,
                            QGauss<dim - 1>(face_quadrature_degree),
                            update_JxW_values);
-
-
-  ah->distribute_agglomerated_dofs(fe_dg);
 
   TrilinosWrappers::SparsityPattern dsp;
   ah->create_agglomeration_sparsity_pattern(dsp);

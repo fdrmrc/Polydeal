@@ -156,11 +156,11 @@ LaplaceProblem<dim>::setup_system()
   ah = std::make_unique<AgglomerationHandler<dim>>(cached_tria);
   GmshPolytopalIO::define_agglomerates(*ah);
 
+  ah->distribute_agglomerated_dofs(fe);
   ah->initialize_fe_values(QGaussSimplex<dim>(fe.degree + 2),
                            update_values | update_gradients |
                              update_JxW_values | update_quadrature_points,
                            QGaussSimplex<dim - 1>(fe.degree + 2));
-  ah->distribute_agglomerated_dofs(fe);
   pcout << "  Number of polytopes: "
         << Utilities::MPI::sum(ah->n_agglomerates(), mpi_communicator)
         << std::endl

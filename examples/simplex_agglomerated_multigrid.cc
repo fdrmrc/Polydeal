@@ -303,14 +303,14 @@ AgglomeratedMultigridSimplex<dim>::agglomerate_and_compute_level_matrices()
           ->define_agglomerate(cells_per_subdomain[i]);
 
       agglomeration_handlers[extraction_level - starting_level]
+        ->distribute_agglomerated_dofs(fe_dg);
+      agglomeration_handlers[extraction_level - starting_level]
         ->initialize_fe_values(QGaussSimplex<dim>(degree_finite_element + 1),
                                update_values | update_gradients |
                                  update_JxW_values | update_quadrature_points,
                                QGaussSimplex<dim - 1>(degree_finite_element +
                                                       1),
                                update_JxW_values);
-      agglomeration_handlers[extraction_level - starting_level]
-        ->distribute_agglomerated_dofs(fe_dg);
     }
 
   // Compute two-level transfers between agglomeration handlers

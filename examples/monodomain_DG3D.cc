@@ -1298,13 +1298,13 @@ MonodomainProblem<dim>::setup_multigrid()
         TimerOutput::Scope t(computing_timer,
                              "[R-tree]: Compute transfers matrices");
         agglomeration_handlers[extraction_level - param.starting_level]
+          ->distribute_agglomerated_dofs(dg_fe);
+        agglomeration_handlers[extraction_level - param.starting_level]
           ->initialize_fe_values(QGauss<dim>(dg_fe.degree + 1),
                                  update_values | update_gradients |
                                    update_JxW_values | update_quadrature_points,
                                  QGauss<dim - 1>(dg_fe.degree + 1),
                                  update_JxW_values);
-        agglomeration_handlers[extraction_level - param.starting_level]
-          ->distribute_agglomerated_dofs(dg_fe);
       }
     }
 

@@ -122,11 +122,11 @@ solve(AgglomerationHandler<dim> &ah, const std::string &name)
   const Solution<dim>      exact_solution;
   const FE_SimplexDGP<dim> fe(fe_degree);
 
+  ah.distribute_agglomerated_dofs(fe);
   ah.initialize_fe_values(QGaussSimplex<dim>(fe_degree + 2),
                           update_values | update_gradients | update_JxW_values |
                             update_quadrature_points,
                           QGaussSimplex<dim - 1>(fe_degree + 2));
-  ah.distribute_agglomerated_dofs(fe);
 
   TrilinosWrappers::SparseMatrix system_matrix;
   PolyUtils::assemble_dg_matrix(system_matrix, fe, ah);

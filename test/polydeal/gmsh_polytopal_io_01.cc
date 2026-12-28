@@ -86,13 +86,13 @@ test()
   GridTools::Cache<dim>     cached_tria(tria, mapping);
   AgglomerationHandler<dim> ah(cached_tria);
   GmshPolytopalIO::define_agglomerates(ah);
+  ah.distribute_agglomerated_dofs(FE_SimplexDGP<dim>(1));
 
   // By the divergence theorem, the volume of a polytope is also the integral of
   // x*n/dim on its faces.
   ah.initialize_fe_values(QGaussSimplex<dim>(1),
                           update_JxW_values,
                           QGaussSimplex<dim - 1>(1));
-  ah.distribute_agglomerated_dofs(FE_SimplexDGP<dim>(1));
   double volume = 0., largest_difference = 0.;
   for (const auto &polytope : ah.polytope_iterators())
     {

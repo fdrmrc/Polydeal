@@ -63,7 +63,8 @@ AgglomerationHandler<dim, spacedim>::define_agglomerate(
 
   const typename DoFHandler<dim>::active_cell_iterator cell_dh =
     cells[0]->as_dof_handler_iterator(agglo_dh);
-  cell_dh->set_active_fe_index(CellAgglomerationType::master);
+  cell_dh->set_active_fe_index(
+    static_cast<unsigned int>(CellAgglomerationType::master));
 
   // Store slave cells and save the relationship with the parent
   std::vector<typename Triangulation<dim, spacedim>::active_cell_iterator>
@@ -80,7 +81,8 @@ AgglomerationHandler<dim, spacedim>::define_agglomerate(
 
       const typename DoFHandler<dim>::active_cell_iterator cell =
         (*it)->as_dof_handler_iterator(agglo_dh);
-      cell->set_active_fe_index(CellAgglomerationType::slave); // slave cell
+      cell->set_active_fe_index(
+        static_cast<unsigned int>(CellAgglomerationType::slave)); // slave cell
 
       // If we have a p::d::T, check that all cells are in the same subdomain.
       // If serial, just check that the subdomain_id is invalid.
@@ -126,7 +128,8 @@ AgglomerationHandler<dim, spacedim>::define_agglomerate(
 
   const typename DoFHandler<dim>::active_cell_iterator cell_dh =
     cells[0]->as_dof_handler_iterator(agglo_dh);
-  cell_dh->set_active_fe_index(CellAgglomerationType::master);
+  cell_dh->set_active_fe_index(
+    static_cast<unsigned int>(CellAgglomerationType::master));
 
   // Store slave cells and save the relationship with the parent
   std::vector<typename Triangulation<dim, spacedim>::active_cell_iterator>
@@ -209,6 +212,10 @@ AgglomerationHandler<dim, spacedim>::initialize_fe_values(
   const Quadrature<dim - 1> &face_quadrature,
   const UpdateFlags         &face_flags)
 {
+  Assert(agglo_dh.has_active_dofs(),
+         ExcMessage("Distribute the DoFs using distribute_agglomerated_dofs() "
+                    "before calling initialize_fe_values()."));
+
   agglomeration_quad       = cell_quadrature;
   agglomeration_flags      = flags;
   agglomeration_face_quad  = face_quadrature;
@@ -227,6 +234,11 @@ AgglomerationHandler<dim, spacedim>::initialize_fe_values(
     agglomeration_face_quad,
     update_quadrature_points | update_JxW_values |
       update_normal_vectors); // only for quadrature
+
+  // in case the tria is distributed, exchange the values on the interfaces with
+  // neighboring ranks
+  if (dynamic_cast<const parallel::TriangulationBase<dim, spacedim> *>(&*tria))
+    exchange_interface_values();
 }
 
 template <int dim, int spacedim>
@@ -237,6 +249,10 @@ AgglomerationHandler<dim, spacedim>::initialize_fe_values(
   const hp::QCollection<dim - 1> &face_qcollection,
   const UpdateFlags              &face_flags)
 {
+  Assert(agglo_dh.has_active_dofs(),
+         ExcMessage("Distribute the DoFs using distribute_agglomerated_dofs() "
+                    "before calling initialize_fe_values()."));
+
   agglomeration_quad_collection      = cell_qcollection;
   agglomeration_flags                = flags;
   agglomeration_face_quad_collection = face_qcollection;
@@ -256,6 +272,11 @@ AgglomerationHandler<dim, spacedim>::initialize_fe_values(
     agglomeration_face_quad_collection,
     update_quadrature_points | update_JxW_values |
       update_normal_vectors); // only for quadrature
+
+  // in case the tria is distributed, exchange the values on the interfaces with
+  // neighboring ranks
+  if (dynamic_cast<const parallel::TriangulationBase<dim, spacedim> *>(&*tria))
+    exchange_interface_values();
 }
 
 
@@ -367,9 +388,6 @@ AgglomerationHandler<dim, spacedim>::distribute_agglomerated_dofs(
     setup_ghost_polytopes();
 
   setup_connectivity_of_agglomeration();
-
-  if (needs_ghost_info)
-    exchange_interface_values();
 }
 
 template <int dim, int spacedim>
@@ -462,9 +480,6 @@ AgglomerationHandler<dim, spacedim>::distribute_agglomerated_dofs(
     setup_ghost_polytopes();
 
   setup_connectivity_of_agglomeration();
-
-  if (needs_ghost_info)
-    exchange_interface_values();
 }
 
 template <int dim, int spacedim>
@@ -609,6 +624,14 @@ AgglomerationHandler<dim, spacedim>::exchange_interface_values()
   recv_normals   = Utilities::MPI::some_to_some(communicator, local_normals);
   recv_values    = Utilities::MPI::some_to_some(communicator, local_values);
   recv_gradients = Utilities::MPI::some_to_some(communicator, local_gradients);
+
+  // Forget what has been sent, so that this function can be called again with
+  // another quadrature.
+  local_qpoints.clear();
+  local_jxws.clear();
+  local_normals.clear();
+  local_values.clear();
+  local_gradients.clear();
 }
 
 
@@ -671,8 +694,8 @@ AgglomerationHandler<dim, spacedim>::agglomerated_quadrature(
                                master_cell_as_dh_iterator->active_fe_index(),
                                0,
                                0);
-          auto        q_points = hp_no_values->get_present_fe_values()
-                                   .get_quadrature_points(); // real qpoints
+          auto q_points = hp_no_values->get_present_fe_values()
+                            .get_quadrature_points(); // real qpoints
           const auto &JxWs =
             hp_no_values->get_present_fe_values().get_JxW_values();
 
@@ -846,7 +869,9 @@ AgglomerationHandler<dim, spacedim>::reinit_interface(
 
       const auto &JxWs = recv_jxws.at(neigh_rank).at({neigh_id, local_neigh});
 
-      std::vector<Tensor<1, spacedim>> &normals =
+      // This is a copy: the sign is swapped below, and the received normals
+      // must stay as they are for the next call.
+      std::vector<Tensor<1, spacedim>> normals =
         recv_normals.at(neigh_rank).at({neigh_id, local_neigh});
 
       // Apply the necessary scalings due to the bbox.
@@ -1369,8 +1394,8 @@ namespace dealii
                                            .visited_cell_and_faces))
                               {
                                 handler.polytope_cache
-                                  .interface[{current_polytope_id,
-                                              neighbor_polytope_id}]
+                                  .interface[{
+                                  current_polytope_id, neighbor_polytope_id}]
                                   .emplace_back(cell, f);
 
                                 handler.polytope_cache.visited_cell_and_faces
@@ -1384,8 +1409,8 @@ namespace dealii
                                            .visited_cell_and_faces))
                               {
                                 handler.polytope_cache
-                                  .interface[{neighbor_polytope_id,
-                                              current_polytope_id}]
+                                  .interface[{
+                                  neighbor_polytope_id, current_polytope_id}]
                                   .emplace_back(neighboring_cell, nof);
 
                                 handler.polytope_cache.visited_cell_and_faces
@@ -1436,8 +1461,8 @@ namespace dealii
                                            .visited_cell_and_faces))
                               {
                                 handler.polytope_cache
-                                  .interface[{current_polytope_id,
-                                              neighbor_polytope_id}]
+                                  .interface[{
+                                  current_polytope_id, neighbor_polytope_id}]
                                   .emplace_back(cell, f);
 
                                 handler.polytope_cache.visited_cell_and_faces
@@ -1450,8 +1475,8 @@ namespace dealii
                                            .visited_cell_and_faces))
                               {
                                 handler.polytope_cache
-                                  .interface[{neighbor_polytope_id,
-                                              current_polytope_id}]
+                                  .interface[{
+                                  neighbor_polytope_id, current_polytope_id}]
                                   .emplace_back(neighboring_cell, nof);
 
                                 handler.polytope_cache.visited_cell_and_faces
@@ -1529,8 +1554,8 @@ namespace dealii
                               handler.polytope_cache.visited_cell_and_faces_id))
                           {
                             handler.polytope_cache
-                              .interface[{current_polytope_id,
-                                          check_neigh_polytope_id}]
+                              .interface[{
+                              current_polytope_id, check_neigh_polytope_id}]
                               .emplace_back(cell, f);
 
                             // std::cout << "ADDED ("
@@ -1551,8 +1576,8 @@ namespace dealii
                               handler.polytope_cache.visited_cell_and_faces_id))
                           {
                             handler.polytope_cache
-                              .interface[{check_neigh_polytope_id,
-                                          current_polytope_id}]
+                              .interface[{
+                              check_neigh_polytope_id, current_polytope_id}]
                               .emplace_back(neighboring_cell, nof);
 
                             handler.polytope_cache.visited_cell_and_faces_id
@@ -1600,7 +1625,8 @@ namespace dealii
                         std::end(handler.polytope_cache.visited_cell_and_faces))
                       {
                         handler.polytope_cache
-                          .interface[{current_polytope_id, current_polytope_id}]
+                          .interface[{
+                          current_polytope_id, current_polytope_id}]
                           .emplace_back(cell, f);
 
                         handler.polytope_cache.visited_cell_and_faces.insert(
@@ -1608,7 +1634,7 @@ namespace dealii
                       }
                   }
               } // loop over faces
-          } // loop over all cells of agglomerate
+          }     // loop over all cells of agglomerate
 
 
 

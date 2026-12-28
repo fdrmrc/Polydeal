@@ -15,7 +15,6 @@
 
 #include <deal.II/base/data_out_base.h>
 #include <deal.II/base/mpi.h>
-#include <deal.II/base/quadrature_lib.h>
 
 #include <deal.II/distributed/tria.h>
 
@@ -57,7 +56,6 @@ main(int argc, char *argv[])
     if (cell->is_locally_owned())
       cells.push_back(cell);
   ah.define_agglomerate(cells);
-  ah.initialize_fe_values(QGauss<2>(2));
   ah.distribute_agglomerated_dofs(FE_DGQ<2>(1));
 
   // The solution is equal to the time.

@@ -179,7 +179,7 @@ public:
     typename AgglomerationIterator<dim, spacedim>::AgglomerationContainer;
 
 
-  enum CellAgglomerationType
+  enum class CellAgglomerationType
   {
     master = 0,
     slave  = 1
@@ -258,7 +258,12 @@ public:
   /**
    *
    * Set the degree of the quadrature formula to be used and the proper flags
-   * for the FEValues object on the agglomerated cell.
+   * for the FEValues object on the agglomerated cell. As in deal.II, the DoFs
+   * must be distributed first, see distribute_agglomerated_dofs().
+   *
+   * @note If the Triangulation is distributed, this function is collective: it
+   * exchanges the shape functions at the quadrature points on the interfaces
+   * with ghosted polytopes.
    */
   void
   initialize_fe_values(
@@ -519,6 +524,11 @@ public:
   void
   setup_ghost_polytopes();
 
+  /**
+   * Evaluate the shape functions on the interfaces with ghosted polytopes, and
+   * exchange them with the neighboring ranks. This is called by
+   * initialize_fe_values().
+   */
   void
   exchange_interface_values();
 

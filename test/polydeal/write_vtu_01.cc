@@ -18,7 +18,6 @@
 
 #include <deal.II/base/mpi.h>
 #include <deal.II/base/point.h>
-#include <deal.II/base/quadrature_lib.h>
 
 #include <deal.II/distributed/tria.h>
 
@@ -88,10 +87,7 @@ write_polytopes(Triangulation<dim>             &tria,
 
   const FESystem<dim> fe(FE_DGQ<dim>(1), names.size());
   if (names.size() == 1)
-    {
-      ah.initialize_fe_values(QGauss<dim>(2));
-      ah.distribute_agglomerated_dofs(FE_DGQ<dim>(1));
-    }
+    ah.distribute_agglomerated_dofs(FE_DGQ<dim>(1));
   else
     ah.distribute_agglomerated_dofs(hp::FECollection<dim>(fe));
 

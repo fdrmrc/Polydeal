@@ -160,14 +160,14 @@ main(int argc, char *argv[])
 
   const unsigned int quadrature_degree      = 2 * fe_dg.get_degree() + 1;
   const unsigned int face_quadrature_degree = 2 * fe_dg.get_degree() + 1;
+  ah.distribute_agglomerated_dofs(
+    fe_dg); // setup_ghost_polytopes has been called here
+
   ah.initialize_fe_values(QGauss<2>(quadrature_degree),
                           update_values | update_gradients | update_JxW_values |
                             update_quadrature_points,
                           QGauss<1>(face_quadrature_degree),
                           update_JxW_values);
-
-  ah.distribute_agglomerated_dofs(
-    fe_dg); // setup_ghost_polytopes has been called here
 
   TrilinosWrappers::SparsityPattern dsp;
   ah.create_agglomeration_sparsity_pattern(dsp);
