@@ -361,7 +361,7 @@ LaplaceOperator<dim>::assemble_system()
                 } // Loop only once trough internal faces
             }
         } // Loop over faces of current cell
-    }     // Loop over cells
+    } // Loop over cells
 }
 
 

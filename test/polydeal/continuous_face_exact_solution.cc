@@ -633,7 +633,7 @@ Poisson<dim>::assemble_system()
                 } // Loop only once trough internal faces
             }
         } // Loop over faces of current cell
-    }     // Loop over cells
+    } // Loop over cells
 
   AssertThrow(
     std::fabs(test_integral - 1.) < TOL,

@@ -14,22 +14,29 @@
 ##
 ## ---------------------------------------------------------------------
 
-if test ! -d source ; then
-  echo "*** This script must be run from the top-level directory of your project."
-  exit
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [[ ! -f .clang-format ]]; then
+  echo "Missing .clang-format at the repository root." >&2
+  exit 1
 fi
 
-if test ! -f .clang-format ; then
-  echo "*** No style file .clang-format found."
-  exit
+args=(-i)
+if [[ $# -eq 1 && $1 == --check ]]; then
+  args=(--dry-run --Werror)
+elif [[ $# -ne 0 ]]; then
+  echo "Usage: $0 [--check]" >&2
+  exit 2
 fi
 
+formatter=clang-format
+if command -v clang-format-23 >/dev/null; then
+  formatter=clang-format-23
+fi
+if ! "$formatter" --version | grep -Eq 'clang-format version 23\.'; then
+  echo "clang-format 23 is required. Install it or use ./scripts/dr.sh './scripts/indent'." >&2
+  exit 1
+fi
 
-# loop over all directories in which we may have source files;
-# collect a list of files and then spawn a parallel process to
-# indent all of them
-echo "--- Indenting all header and source files"
-SRC_FILES=`find . -name "*.cc"`
-H_FILES=`find . -name "*.h"`
-clang-format -i $SRC_FILES
-clang-format -i $H_FILES
+git ls-files -z -- '*.cc' '*.h' | xargs -0 "$formatter" "${args[@]}" --

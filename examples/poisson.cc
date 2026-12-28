@@ -1015,7 +1015,7 @@ Poisson<dim>::output_results()
 
     const std::string filename = "interpolated_solution" + partitioner + "_" +
                                  std::to_string(n_subdomains) + ".vtu";
-    std::ofstream output(filename);
+    std::ofstream     output(filename);
 
     DataOut<dim>   data_out;
     Vector<double> interpolated_solution;

@@ -188,7 +188,7 @@ main(int argc, char *argv[])
                 } // at boundary
 
             } // Loop over faces of current cell
-        }     // Loop over locally owned polytopes
+        } // Loop over locally owned polytopes
     }
 
 

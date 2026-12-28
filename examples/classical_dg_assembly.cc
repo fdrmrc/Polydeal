@@ -223,11 +223,11 @@ Poisson<dim>::assemble_system()
 {
   const unsigned int quadrature_degree = 2 * dg_fe.degree + 1;
   FEFaceValues<dim>  fe_faces0(mapping,
-                              dg_fe,
-                              QGauss<dim - 1>(quadrature_degree),
-                              update_values | update_JxW_values |
-                                update_gradients | update_quadrature_points |
-                                update_normal_vectors);
+                               dg_fe,
+                               QGauss<dim - 1>(quadrature_degree),
+                               update_values | update_JxW_values |
+                                 update_gradients | update_quadrature_points |
+                                 update_normal_vectors);
 
 
   FEValues<dim> fe_values(mapping,
@@ -237,11 +237,11 @@ Poisson<dim>::assemble_system()
                             update_quadrature_points);
 
   FEFaceValues<dim>  fe_faces1(mapping,
-                              dg_fe,
-                              QGauss<dim - 1>(quadrature_degree),
-                              update_values | update_JxW_values |
-                                update_gradients | update_quadrature_points |
-                                update_normal_vectors);
+                               dg_fe,
+                               QGauss<dim - 1>(quadrature_degree),
+                               update_values | update_JxW_values |
+                                 update_gradients | update_quadrature_points |
+                                 update_normal_vectors);
   const unsigned int dofs_per_cell = dg_fe.n_dofs_per_cell();
 
   FullMatrix<double> cell_matrix(dofs_per_cell, dofs_per_cell);
@@ -447,7 +447,7 @@ Poisson<dim>::assemble_system()
                         M22, local_dof_indices_neighbor, system_matrix);
 
                     } // check idx neighbors
-                }     // over faces
+                } // over faces
             }
           constraints.distribute_local_to_global(cell_matrix,
                                                  cell_rhs,

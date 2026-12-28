@@ -301,8 +301,7 @@ fill_interpolation_matrix(
     std::is_same_v<MatrixType, TrilinosWrappers::MPI::Vector>;
 
   [[maybe_unused]]
-  typename std::conditional_t<!is_trilinos_matrix, SparsityPattern, void *>
-    sp;
+  typename std::conditional_t<!is_trilinos_matrix, SparsityPattern, void *> sp;
 
   // Get some info from the handler
   const DoFHandler<dim, spacedim> &agglo_dh = agglomeration_handler.agglo_dh;
@@ -620,9 +619,9 @@ IonicModel<dim>::IonicModel(const ModelParameters &parameters)
   , param(parameters)
 {
   static_assert(dim == 2);
-  time             = 0.;
-  penalty_constant = param.penalty_constant * degree_finite_element *
-                     (degree_finite_element + 1);
+  time              = 0.;
+  penalty_constant  = param.penalty_constant * degree_finite_element *
+                      (degree_finite_element + 1);
   total_tree_levels = 0;
 
   bilinear_form_parameters.dt               = dt;
@@ -1207,7 +1206,7 @@ IonicModel<dim>::assemble_time_independent_matrix()
                         M22, local_dof_indices_neighbor, laplace_matrix);
 
                     } // check idx neighbors
-                }     // over faces
+                } // over faces
             }
           constraints.distribute_local_to_global(cell_matrix,
                                                  local_dof_indices,

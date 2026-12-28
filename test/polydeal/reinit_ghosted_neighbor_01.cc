@@ -202,10 +202,10 @@ main(int argc, char *argv[])
 
 
                         } // check only with ghosted neighbors.
-                    }     // only once
-                }         // not on boundary
-            }             // every face
-        }                 // locally owned
+                    } // only once
+                } // not on boundary
+            } // every face
+        } // locally owned
     }
 
   MPI_Barrier(comm);

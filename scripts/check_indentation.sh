@@ -1,4 +1,2 @@
 #!/bin/sh
-./scripts/indent
-git diff
-git diff-files --quiet 
+exec "$(dirname "$0")/indent" --check

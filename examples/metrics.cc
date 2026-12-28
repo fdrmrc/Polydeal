@@ -402,17 +402,17 @@ main()
     std::cout << "Rtree: " << std::endl;
     const unsigned int extraction_level = 2;
     Mesh<dim>          test_rtree(MeshType::square,
-                         PartitionerType::rtree,
-                         extraction_level,
-                         0);
+                                  PartitionerType::rtree,
+                                  extraction_level,
+                                  0);
     test_rtree.run_analysis();
     std::cout << "----------------------------------------" << std::endl;
     std::cout << "Metis: " << std::endl;
     const unsigned int n_subdomains = 16;
     Mesh<dim>          test_metis(MeshType::square,
-                         PartitionerType::metis,
-                         0,
-                         n_subdomains);
+                                  PartitionerType::metis,
+                                  0,
+                                  n_subdomains);
     test_metis.run_analysis();
   }
   std::cout
@@ -426,17 +426,17 @@ main()
     std::cout << "Rtree: " << std::endl;
     const unsigned int extraction_level = 3;
     Mesh<dim>          test_rtree(MeshType::ball,
-                         PartitionerType::rtree,
-                         extraction_level,
-                         0);
+                                  PartitionerType::rtree,
+                                  extraction_level,
+                                  0);
     test_rtree.run_analysis();
     std::cout << "----------------------------------------" << std::endl;
     std::cout << "Metis: " << std::endl;
     const unsigned int n_subdomains = 20;
     Mesh<dim>          test_metis(MeshType::ball,
-                         PartitionerType::metis,
-                         0,
-                         n_subdomains);
+                                  PartitionerType::metis,
+                                  0,
+                                  n_subdomains);
     test_metis.run_analysis();
   }
   std::cout
@@ -449,17 +449,17 @@ main()
     std::cout << "Rtree: " << std::endl;
     const unsigned int extraction_level = 4;
     Mesh<dim>          test_rtree(MeshType::unstructured,
-                         PartitionerType::rtree,
-                         extraction_level,
-                         0);
+                                  PartitionerType::rtree,
+                                  extraction_level,
+                                  0);
     test_rtree.run_analysis();
     std::cout << "----------------------------------------" << std::endl;
     std::cout << "Metis: " << std::endl;
     const unsigned int n_subdomains = 91;
     Mesh<dim>          test_metis(MeshType::unstructured,
-                         PartitionerType::metis,
-                         0,
-                         n_subdomains);
+                                  PartitionerType::metis,
+                                  0,
+                                  n_subdomains);
     test_metis.run_analysis();
   }
   std::cout
@@ -473,17 +473,17 @@ main()
     std::cout << "Rtree: " << std::endl;
     const unsigned int extraction_level = 3;
     Mesh<dim>          test_rtree(MeshType::square,
-                         PartitionerType::rtree,
-                         extraction_level,
-                         0);
+                                  PartitionerType::rtree,
+                                  extraction_level,
+                                  0);
     test_rtree.run_analysis();
     std::cout << "----------------------------------------" << std::endl;
     std::cout << "Metis: " << std::endl;
     const unsigned int n_subdomains = 64;
     Mesh<dim>          test_metis(MeshType::square,
-                         PartitionerType::metis,
-                         0,
-                         n_subdomains);
+                                  PartitionerType::metis,
+                                  0,
+                                  n_subdomains);
     test_metis.run_analysis();
   }
   std::cout
@@ -497,17 +497,17 @@ main()
     std::cout << "Rtree: " << std::endl;
     const unsigned int extraction_level = 4;
     Mesh<dim>          test_rtree(MeshType::ball,
-                         PartitionerType::rtree,
-                         extraction_level,
-                         0);
+                                  PartitionerType::rtree,
+                                  extraction_level,
+                                  0);
     test_rtree.run_analysis();
     std::cout << "----------------------------------------" << std::endl;
     std::cout << "Metis: " << std::endl;
     const unsigned int n_subdomains = 80;
     Mesh<dim>          test_metis(MeshType::ball,
-                         PartitionerType::metis,
-                         0,
-                         n_subdomains);
+                                  PartitionerType::metis,
+                                  0,
+                                  n_subdomains);
     test_metis.run_analysis();
   }
   std::cout
@@ -520,17 +520,17 @@ main()
     std::cout << "Rtree: " << std::endl;
     const unsigned int extraction_level = 5;
     Mesh<dim>          test_rtree(MeshType::unstructured,
-                         PartitionerType::rtree,
-                         extraction_level,
-                         0);
+                                  PartitionerType::rtree,
+                                  extraction_level,
+                                  0);
     test_rtree.run_analysis();
     std::cout << "----------------------------------------" << std::endl;
     std::cout << "Metis: " << std::endl;
     const unsigned int n_subdomains = 364;
     Mesh<dim>          test_metis(MeshType::unstructured,
-                         PartitionerType::metis,
-                         0,
-                         n_subdomains);
+                                  PartitionerType::metis,
+                                  0,
+                                  n_subdomains);
     test_metis.run_analysis();
   }
   std::cout

@@ -499,8 +499,7 @@ fill_interpolation_matrix(
     std::is_same_v<MatrixType, TrilinosWrappers::MPI::Vector>;
 
   [[maybe_unused]]
-  typename std::conditional_t<!is_trilinos_matrix, SparsityPattern, void *>
-    sp;
+  typename std::conditional_t<!is_trilinos_matrix, SparsityPattern, void *> sp;
 
   // Get some info from the handler
   const DoFHandler<dim, spacedim> &agglo_dh = agglomeration_handler.agglo_dh;
@@ -1640,7 +1639,7 @@ MonodomainProblem<dim>::assemble_time_independent_matrix()
     has_fibers ? param.sigma_l + param.sigma_t + param.sigma_n : param.sigma;
 
   std::vector<Tensor<1, dim>> f_at_q, s_at_q, n_at_q;
-  const auto                  apply_D = [&](const Tensor<1, dim> &grad,
+  const auto apply_D = [&](const Tensor<1, dim> &grad,
                            const unsigned int    q) -> Tensor<1, dim> {
     if (has_fibers)
       return param.sigma_l * (f_at_q[q] * grad) * f_at_q[q] +
@@ -1652,7 +1651,7 @@ MonodomainProblem<dim>::assemble_time_independent_matrix()
 
   // Face fiber directions (evaluated per face below)
   std::vector<Tensor<1, dim>> f_face_q, s_face_q, n_face_q;
-  const auto                  apply_D_face = [&](const Tensor<1, dim> &vec,
+  const auto apply_D_face = [&](const Tensor<1, dim> &vec,
                                 const unsigned int    q) -> Tensor<1, dim> {
     if (has_fibers)
       return param.sigma_l * (f_face_q[q] * vec) * f_face_q[q] +
@@ -1943,7 +1942,7 @@ MonodomainProblem<dim>::assemble_time_independent_matrix()
                           multigrid_matrices[multigrid_matrices.max_level()]);
 
                     } // check idx neighbors
-                }     // over faces
+                } // over faces
             }
           constraints.distribute_local_to_global(
             cell_matrix,
@@ -1991,7 +1990,7 @@ MonodomainProblem<dim>::assemble_time_independent_matrix_bdf1()
     has_fibers ? param.sigma_l + param.sigma_t + param.sigma_n : param.sigma;
 
   std::vector<Tensor<1, dim>> f_at_q, s_at_q, n_at_q;
-  const auto                  apply_D = [&](const Tensor<1, dim> &grad,
+  const auto apply_D = [&](const Tensor<1, dim> &grad,
                            const unsigned int    q) -> Tensor<1, dim> {
     if (has_fibers)
       return param.sigma_l * (f_at_q[q] * grad) * f_at_q[q] +
@@ -2003,7 +2002,7 @@ MonodomainProblem<dim>::assemble_time_independent_matrix_bdf1()
 
   // Face fiber directions (evaluated per face below)
   std::vector<Tensor<1, dim>> f_face_q, s_face_q, n_face_q;
-  const auto                  apply_D_face = [&](const Tensor<1, dim> &vec,
+  const auto apply_D_face = [&](const Tensor<1, dim> &vec,
                                 const unsigned int    q) -> Tensor<1, dim> {
     if (has_fibers)
       return param.sigma_l * (f_face_q[q] * vec) * f_face_q[q] +
@@ -2283,7 +2282,7 @@ MonodomainProblem<dim>::assemble_time_independent_matrix_bdf1()
                         M22, local_dof_indices_neighbor, bdf1_matrix);
 
                     } // check idx neighbors
-                }     // over faces
+                } // over faces
             }
           constraints.distribute_local_to_global(cell_matrix,
                                                  local_dof_indices,
