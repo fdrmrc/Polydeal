@@ -3,7 +3,7 @@ SET(_d2_build_types "Release;Debug")
 SET(Release_postfix "")
 SET(Debug_postfix ".g")
 
-set(_files agglomeration_handler.cc multigrid_amg.cc mapping_box.cc fe_agglodgp.cc)
+set(_files agglomeration_handler.cc multigrid_amg.cc mapping_box.cc)
 IF(POLYDEAL_WITH_GMSH)
   LIST(APPEND _files gmsh_polytopal_io.cc)
 ENDIF()
