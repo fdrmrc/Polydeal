@@ -14,10 +14,16 @@ jobs:
 
     steps:
     - uses: actions/checkout@v2
-    - name: Test debug
+    - name: Build and test DebugRelease
       run: |
-         ./scripts/dr.sh "rm -rf build_linux_debug"
-         ./scripts/dr.sh "mkdir build_linux_debug; cd build_linux_debug; cmake .. -GNinja -DCMAKE_BUILD_TYPE=Debug; ninja"
+         ./scripts/dr.sh '
+           cmake -S . -B build_linux_both -GNinja -DCMAKE_BUILD_TYPE=DebugRelease
+           cmake --build build_linux_both --target poisson.g poisson
+           cd build_linux_both
+           for variant in debug release; do
+             ctest --no-tests=error --output-on-failure -R "^polydeal/agg_handler_bbox_test[.]${variant}$"
+           done
+         '
 
   debug:
 

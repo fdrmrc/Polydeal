@@ -83,26 +83,37 @@ The following features are currently supported:
 
 ## Building polyDEAL
 
-Assuming deal.II is installed on your machine and meets the requirements above, all is required to do is:
+If deal.II was built with `DebugRelease`, you can build both variants of polyDEAL in one directory.
 
 ```bash
 git clone git@github.com:fdrmrc/Polydeal.git
-cd Polydeal/
-mkdir build && cd build/
-cmake -DDEAL_II_DIR=/path/to/deal.II -DCMAKE_BUILD_TYPE=Release ..
-make -j<N>
+cd Polydeal
+cmake -S . -B build -DDEAL_II_DIR=/path/to/deal.II -DCMAKE_BUILD_TYPE=DebugRelease
+cmake --build build --parallel 4
 ```
-being ```N``` is the number of jobs you want to use to compile. Without `-DCMAKE_BUILD_TYPE=Release`, a Debug build is generated.
+
+Use `-DCMAKE_BUILD_TYPE=Debug` or `-DCMAKE_BUILD_TYPE=Release` to build a single variant.
+On a fresh configuration, omitting `CMAKE_BUILD_TYPE` selects Debug when available and Release otherwise.
+
+| Variant | Library target | Poisson example | CTest suffix |
+| :--- | :--- | :--- | :--- |
+| Debug | `polydeal.g` | `build/examples/poisson.g` | `.debug` |
+| Release | `polydeal` | `build/examples/poisson` | `.release` |
+
+You can build either variant without reconfiguring a `DebugRelease` build.
+For example, `cmake --build build --target poisson.g` builds the Debug example and its library.
 
 <details>
 <summary><strong>Running the testsuite</strong></summary>
 
-To run the regression tests against a particular deal.II installation:
+Run the regression tests for all configured variants from the build directory.
 
 ```bash
 cd build
 ctest --output-on-failure
 ```
+
+In a `DebugRelease` build, use `ctest -R '\.debug$'` or `ctest -R '\.release$'` to select one variant.
 
 The regression tests require `numdiff` on `PATH`, or its installation prefix passed to CMake
 as `-DNUMDIFF_DIR=/path/to/numdiff`.
@@ -120,12 +131,12 @@ ctest --test-dir build-container --output-on-failure
 ### Examples
 Example applications are shown in the ```examples/``` directory. To build and run one of the examples, say ```diffusion_reaction.cc```, it is sufficient the following:
 ```bash
-// assume you have a build generated as above
+cmake --build build --target diffusion_reaction
 cd build/examples
-make
-mpirun -np<N> ./diffusion_reaction
+mpirun -np 2 ./diffusion_reaction
 ```
-where ```N``` is the number of processors you want to use.
+
+For Debug, use `diffusion_reaction.g` as both the target and executable name.
 
 
 ## About grids and post-processing
@@ -156,8 +167,8 @@ export GMSH_DIR=$PWD/gmsh-5.0.0-Linux64-sdk
 ```
 Versions for other systems are on the [download page](https://gmsh.info/#Download). The library needs some graphics libraries, which servers and containers may not have. On Ubuntu, they are in the packages `libgl1 libglu1-mesa libxft2 libxinerama1 libxcursor1 libxfixes3 libfontconfig1`. -->
 ```bash
-cmake -DDEAL_II_DIR=/path/to/deal.II -DCMAKE_BUILD_TYPE=Release -DPOLYDEAL_WITH_GMSH=ON -DGMSH_DIR=$GMSH_DIR ..
-make -j<N>
+cmake -S . -B build -DDEAL_II_DIR=/path/to/deal.II -DPOLYDEAL_WITH_GMSH=ON -DGMSH_DIR="$GMSH_DIR"
+cmake --build build --parallel 4
 ```
 Without `POLYDEAL_WITH_GMSH`, which is off by default, Gmsh is not needed at all. If your **deal.II** library is linked to Gmsh, it must be the same version.
 
