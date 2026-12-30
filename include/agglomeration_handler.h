@@ -52,6 +52,7 @@
 
 #include <agglomeration_iterator.h>
 #include <agglomerator.h>
+#include <fe_polytope_values.h>
 #include <mapping_box.h>
 #include <utils.h>
 
@@ -458,6 +459,49 @@ public:
                    const unsigned int local_outside) const;
 
   /**
+   * Evaluate the shape functions of a polytope with @p fe_values. In contrast
+   * to reinit(), this function does not create a new object for each polytope.
+   *
+   * The quadrature rule is the one given to initialize_fe_values(), but the
+   * update flags are those of @p fe_values, which must have been created with
+   * the element returned by get_fe(). hp::FECollection is not supported.
+   *
+   * @note This function is not thread-safe, even if each thread has its own
+   * @p fe_values, because it uses an FEValues object of this class.
+   */
+  void
+  reinit_values(const AgglomerationIterator<dim, spacedim> &polytope,
+                FEPolytopeValues<dim>                      &fe_values) const;
+
+  /**
+   * Same as above, but on the face with index @p face_index of the polytope.
+   */
+  void
+  reinit_face_values(const AgglomerationIterator<dim, spacedim> &polytope,
+                     const unsigned int                          face_index,
+                     FEPolytopeValues<dim> &fe_face_values) const;
+
+  /**
+   * Same as above, but on the interface between two polytopes. @p local_in and
+   * @p local_neigh are the indices of this face, seen from @p polytope_in and
+   * from @p neigh_polytope. The shape functions of both polytopes are evaluated
+   * at the same quadrature points, each with its own bounding box. The normal
+   * vectors of both objects are the outward ones of their polytope.
+   *
+   * If @p neigh_polytope is ghosted, the quadrature points, weights and normal
+   * vectors are the ones received from the neighboring rank. Their order is
+   * then that of the values in recv_values and recv_gradients.
+   */
+  void
+  reinit_interface_values(
+    const AgglomerationIterator<dim, spacedim> &polytope_in,
+    const AgglomerationIterator<dim, spacedim> &neigh_polytope,
+    const unsigned int                          local_in,
+    const unsigned int                          local_neigh,
+    FEPolytopeValues<dim>                      &fe_values_in,
+    FEPolytopeValues<dim>                      &fe_values_out) const;
+
+  /**
    * Return the agglomerated quadrature for the given agglomeration. This
    * amounts to loop over all cells in an agglomeration and collecting together
    * all the rules.
@@ -664,6 +708,31 @@ private:
     const unsigned int                                              face_number,
     std::unique_ptr<NonMatching::FEImmersedSurfaceValues<spacedim>>
       &agglo_isv_ptr) const;
+
+
+  /**
+   * Append the quadrature points and weights, in real space, of all the given
+   * @p cells of the polytope with master cell @p master_cell.
+   */
+  void
+  collect_quadrature(
+    const AgglomerationContainer &cells,
+    const typename Triangulation<dim, spacedim>::active_cell_iterator
+                                 &master_cell,
+    std::vector<Point<spacedim>> &points,
+    std::vector<double>          &JxWs) const;
+
+
+  /**
+   * Same as above, but for a face of a polytope, and with the outward normal
+   * vectors.
+   */
+  void
+  collect_face_quadrature(const AgglomerationIterator<dim, spacedim> &polytope,
+                          const unsigned int                face_index,
+                          std::vector<Point<spacedim>>     &points,
+                          std::vector<double>              &JxWs,
+                          std::vector<Tensor<1, spacedim>> &normals) const;
 
 
   /**
@@ -1221,7 +1290,7 @@ AgglomerationHandler<dim, spacedim>::end() const
 {
   Assert(n_agglomerations > 0,
          ExcMessage("No agglomeration has been performed."));
-  return {*master_cells_container.end(), this};
+  return {tria->end(), this};
 }
 
 
@@ -1232,7 +1301,7 @@ AgglomerationHandler<dim, spacedim>::end()
 {
   Assert(n_agglomerations > 0,
          ExcMessage("No agglomeration has been performed."));
-  return {*master_cells_container.end(), this};
+  return {tria->end(), this};
 }
 
 

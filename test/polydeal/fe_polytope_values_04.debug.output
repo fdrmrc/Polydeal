@@ -1,0 +1,12 @@
+Update flag that is not supported
+    FEPolytopeValues only supports update_values, update_gradients, update_hessians, update_quadrature_points, update_JxW_values and update_normal_vectors. Use side_length() in place of the Jacobians.
+Box with a side of length zero
+    The bounding box has a side of length zero.
+Wrong number of weights
+    Two sizes or dimensions were supposed to be equal, but aren't. They are 2 and 4.
+No normal vectors
+    Two sizes or dimensions were supposed to be equal, but aren't. They are 0 and 4.
+Values that were not requested
+    You are requesting information from an FEValues/FEFaceValues/FESubfaceValues object for which this kind of information has not been computed. What information these objects compute is determined by the update_* flags you pass to the constructor. Here, the operation you are attempting requires the <update_gradients> flag to be set, but it was apparently not specified upon construction.
+Another element than that of the handler
+    The FEPolytopeValues object must be created with the element returned by AgglomerationHandler::get_fe(). hp::FECollection is not supported.
