@@ -212,7 +212,8 @@ private:
   /**
    * Private constructor for an agglomerate. This is meant to be invoked by
    * the AgglomerationIterator class. It takes as input the master cell of the
-   * agglomerate and a pointer to the handler.
+   * agglomerate and a pointer to the handler. If the cell is past the end, so
+   * is the agglomerate.
    */
   AgglomerationAccessor(
     const typename Triangulation<dim, spacedim>::active_cell_iterator
@@ -494,10 +495,10 @@ inline AgglomerationAccessor<dim, spacedim>::AgglomerationAccessor(
   const AgglomerationHandler<dim, spacedim>                         *ah)
 {
   handler = const_cast<AgglomerationHandler<dim, spacedim> *>(ah);
-  if (&(*handler->master_cells_container.end()) == std::addressof(cell))
+  if (cell.state() == IteratorState::past_the_end)
     {
       present_index        = handler->master_cells_container.size();
-      master_cell          = *handler->master_cells_container.end();
+      master_cell          = cell;
       present_id           = CellId(); // invalid id (TODO)
       present_subdomain_id = numbers::invalid_subdomain_id;
     }
