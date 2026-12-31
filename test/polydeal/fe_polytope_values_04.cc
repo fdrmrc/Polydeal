@@ -10,8 +10,8 @@
 //
 // -----------------------------------------------------------------------------
 
-// Check that wrong arguments of FEPolytopeValues, and of the functions of
-// AgglomerationHandler that use it, are detected in debug mode.
+// Check that the wrong use of FEPolytopeValues and FEPolytopeInterfaceValues is
+// detected in debug mode.
 
 #include <deal.II/base/bounding_box.h>
 #include <deal.II/base/exceptions.h>
@@ -24,7 +24,10 @@
 #include <deal.II/grid/grid_tools_cache.h>
 #include <deal.II/grid/tria.h>
 
+#include <deal.II/lac/vector.h>
+
 #include <agglomeration_handler.h>
+#include <fe_polytope_interface_values.h>
 #include <fe_polytope_values.h>
 
 #include <functional>
@@ -66,10 +69,11 @@ main()
 
   FEPolytopeValues<dim> fe_values(fe, update_values | update_JxW_values);
   FEPolytopeValues<dim> fe_face_values(fe, update_normal_vectors);
-  FEPolytopeValues<dim> other_fe_values(other_fe, update_values);
 
   test("Update flag that is not supported",
        [&]() { FEPolytopeValues<dim> values(fe, update_inverse_jacobians); });
+  test("Loop over the points before reinit()",
+       [&]() { fe_values.quadrature_point_indices(); });
   test("Box with a side of length zero",
        [&]() { fe_values.reinit(flat_box, points, weights); });
   test("Wrong number of weights",
@@ -88,8 +92,45 @@ main()
   AgglomerationHandler<dim>   ah(cached_tria);
   ah.define_agglomerate({tria.begin_active()});
   ah.distribute_agglomerated_dofs(fe);
-  ah.initialize_fe_values(quadrature, update_values);
-  test("Another element than that of the handler", [&]() {
-    ah.reinit_values(*ah.polytope_iterators().begin(), other_fe_values);
+  const auto polytope = ah.begin();
+
+  test("Normal vectors in the interior", [&]() {
+    FEPolytopeValues<dim> values(mapping,
+                                 fe,
+                                 quadrature,
+                                 update_normal_vectors);
+  });
+  test("Another element than that of the polytope", [&]() {
+    FEPolytopeValues<dim> other_fe_values(mapping,
+                                          other_fe,
+                                          quadrature,
+                                          update_values);
+    other_fe_values.reinit(polytope);
+  });
+  test("No mapping and no quadrature", [&]() { fe_values.reinit(polytope); });
+  test("Finite element function without a polytope", [&]() {
+    // The last call of reinit() counts.
+    FEPolytopeValues<dim> values(mapping, fe, quadrature, update_values);
+    values.reinit(polytope);
+    values.reinit(box, points, weights);
+    std::vector<double> function_values(points.size());
+    values.get_function_values(Vector<double>(ah.n_dofs()), function_values);
+  });
+
+  FEPolytopeInterfaceValues<dim> fe_iv(mapping,
+                                       fe,
+                                       QGauss<dim - 1>(2),
+                                       update_values);
+  test("Interface before reinit()", [&]() { fe_iv.at_boundary(); });
+  test("Face that does not exist",
+       [&]() { fe_iv.reinit(polytope, polytope->n_faces()); });
+  fe_iv.reinit(polytope, 0);
+  test("Neighbor at the boundary", [&]() { fe_iv.get_fe_face_values(1); });
+  test("Averages that were not requested",
+       [&]() { fe_iv.average_of_shape_gradients(0, 0); });
+  test("Jumps of a function that were not requested", [&]() {
+    std::vector<Tensor<1, dim>> gradients(fe_iv.n_quadrature_points());
+    fe_iv.get_jump_in_function_gradients(Vector<double>(ah.n_dofs()),
+                                         gradients);
   });
 }

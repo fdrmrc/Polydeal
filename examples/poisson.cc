@@ -27,6 +27,8 @@
 #include <deal.II/numerics/data_out.h>
 
 #include <agglomeration_handler.h>
+#include <fe_polytope_interface_values.h>
+#include <fe_polytope_values.h>
 #include <poly_utils.h>
 
 #include <algorithm>
@@ -409,11 +411,15 @@ private:
 
   Triangulation<dim> tria;
 #ifdef HEX
-  MappingQ1<dim> mapping;
-  FE_DGP<dim>    dg_fe;
+  MappingQ1<dim>  mapping;
+  FE_DGP<dim>     dg_fe;
+  QGauss<dim>     quadrature;
+  QGauss<dim - 1> face_quadrature;
 #else
-  MappingFE<dim>     mapping;
-  FE_SimplexDGP<dim> dg_fe;
+  MappingFE<dim>         mapping;
+  FE_SimplexDGP<dim>     dg_fe;
+  QGaussSimplex<dim>     quadrature;
+  QGaussSimplex<dim - 1> face_quadrature;
 #endif
   std::unique_ptr<AgglomerationHandler<dim>> ah;
   AffineConstraints<double>                  constraints;
@@ -468,6 +474,8 @@ Poisson<dim>::Poisson(const GridType        &grid_type,
   mapping(FE_SimplexP<dim>{1})
 #endif
   , dg_fe(fe_degree)
+  , quadrature(fe_degree + 1)
+  , face_quadrature(fe_degree + 1)
   , grid_type(grid_type)
   , partitioner_type(partitioner_type)
   , solution_type(solution_type)
@@ -699,67 +707,60 @@ Poisson<dim>::assemble_system()
   solution.reinit(ah->n_dofs());
   system_rhs.reinit(ah->n_dofs());
 
-  const unsigned int quadrature_degree      = dg_fe.get_degree() + 1;
-  const unsigned int face_quadrature_degree = dg_fe.get_degree() + 1;
-#ifdef HEX
-  ah->initialize_fe_values(QGauss<dim>(quadrature_degree),
-                           update_gradients | update_JxW_values |
-                             update_quadrature_points | update_JxW_values |
-                             update_values,
-                           QGauss<dim - 1>(face_quadrature_degree));
-#else
-  ah->initialize_fe_values(QGaussSimplex<dim>(quadrature_degree),
-                           update_gradients | update_JxW_values |
-                             update_quadrature_points | update_JxW_values |
-                             update_values,
-                           QGaussSimplex<dim - 1>(face_quadrature_degree));
-#endif
+  // As in deal.II, the mapping and the quadratures are those of the cells. The
+  // polytopes are made of these cells.
+  FEPolytopeValues<dim>          fe_values(mapping,
+                                           dg_fe,
+                                           quadrature,
+                                           update_values | update_gradients |
+                                             update_quadrature_points |
+                                             update_JxW_values);
+  FEPolytopeInterfaceValues<dim> fe_iv(mapping,
+                                       dg_fe,
+                                       face_quadrature,
+                                       update_values | update_gradients |
+                                         update_quadrature_points |
+                                         update_normal_vectors |
+                                         update_JxW_values);
 
   const unsigned int dofs_per_cell = ah->n_dofs_per_cell();
   std::cout << "DoFs per cell: " << dofs_per_cell << std::endl;
 
   FullMatrix<double> cell_matrix(dofs_per_cell, dofs_per_cell);
   Vector<double>     cell_rhs(dofs_per_cell);
-
-  // Next, we define the four dofsxdofs matrices needed to assemble jumps and
-  // averages.
-  FullMatrix<double> M11(dofs_per_cell, dofs_per_cell);
-  FullMatrix<double> M12(dofs_per_cell, dofs_per_cell);
-  FullMatrix<double> M21(dofs_per_cell, dofs_per_cell);
-  FullMatrix<double> M22(dofs_per_cell, dofs_per_cell);
-
   std::vector<types::global_dof_index> local_dof_indices(dofs_per_cell);
+
+  // A face has the degrees of freedom of one or two polytopes. These objects
+  // get their size below.
+  FullMatrix<double> face_matrix;
+  Vector<double>     face_rhs;
 
   for (const auto &polytope : ah->polytope_iterators())
     {
 #ifdef AGGLO_DEBUG
       std::cout << "Polytope with idx: " << polytope->index() << std::endl;
 #endif
-      cell_matrix              = 0;
-      cell_rhs                 = 0;
-      const auto &agglo_values = ah->reinit(polytope);
+      cell_matrix = 0;
+      cell_rhs    = 0;
+      fe_values.reinit(polytope);
+
+      std::vector<double> rhs(fe_values.n_quadrature_points());
+      rhs_function->value_list(fe_values.get_quadrature_points(), rhs);
+
+      for (const unsigned int q_index : fe_values.quadrature_point_indices())
+        for (const unsigned int i : fe_values.dof_indices())
+          {
+            for (const unsigned int j : fe_values.dof_indices())
+              cell_matrix(i, j) += fe_values.shape_grad(i, q_index) *
+                                   fe_values.shape_grad(j, q_index) *
+                                   fe_values.JxW(q_index);
+            cell_rhs(i) += fe_values.shape_value(i, q_index) * rhs[q_index] *
+                           fe_values.JxW(q_index);
+          }
+
       polytope->get_dof_indices(local_dof_indices);
-
-      const auto         &q_points  = agglo_values.get_quadrature_points();
-      const unsigned int  n_qpoints = q_points.size();
-      std::vector<double> rhs(n_qpoints);
-      rhs_function->value_list(q_points, rhs);
-
-      for (unsigned int q_index : agglo_values.quadrature_point_indices())
-        {
-          for (unsigned int i = 0; i < dofs_per_cell; ++i)
-            {
-              for (unsigned int j = 0; j < dofs_per_cell; ++j)
-                {
-                  cell_matrix(i, j) += agglo_values.shape_grad(i, q_index) *
-                                       agglo_values.shape_grad(j, q_index) *
-                                       agglo_values.JxW(q_index);
-                }
-              cell_rhs(i) += agglo_values.shape_value(i, q_index) *
-                             rhs[q_index] * agglo_values.JxW(q_index);
-            }
-        }
-
+      constraints.distribute_local_to_global(
+        cell_matrix, cell_rhs, local_dof_indices, system_matrix, system_rhs);
 
       // Face terms
       const unsigned int n_faces = polytope->n_faces();
@@ -767,223 +768,64 @@ Poisson<dim>::assemble_system()
                   ExcMessage(
                     "Invalid element: at least 4 faces are required."));
 
-
 #ifdef AGGLO_DEBUG
       std::cout << "Face loop for " << polytope->index() << std::endl;
       std::cout << "n faces = " << n_faces << std::endl;
 #endif
 
-      auto polygon_boundary_vertices = polytope->polytope_boundary();
+      const double penalty = penalty_constant / polytope->diameter();
       for (unsigned int f = 0; f < n_faces; ++f)
         {
-          if (polytope->at_boundary(f))
+          // This is necessary to loop over internal faces only once.
+          if (!polytope->at_boundary(f) &&
+              polytope->neighbor(f)->index() < polytope->index())
+            continue;
+
+          fe_iv.reinit(polytope, f);
+          const unsigned int n_face_dofs = fe_iv.n_current_interface_dofs();
+          face_matrix.reinit(n_face_dofs, n_face_dofs);
+          face_rhs.reinit(n_face_dofs);
+
+          // At the boundary, the jump and the average are the value itself. The
+          // terms are then those of Nitsche's method.
+          for (const unsigned int q_index : fe_iv.quadrature_point_indices())
             {
-              // std::cout << "at boundary!" << std::endl;
-              const auto &fe_face = ah->reinit(polytope, f);
-
-              const unsigned int dofs_per_cell = fe_face.dofs_per_cell;
-              // std::cout << "With dofs_per_cell =" << fe_face.dofs_per_cell
-              //           << std::endl;
-
-              const auto &face_q_points = fe_face.get_quadrature_points();
-              std::vector<double> analytical_solution_values(
-                face_q_points.size());
-              analytical_solution->value_list(face_q_points,
-                                              analytical_solution_values,
-                                              1);
-
-              // Get normal vectors seen from each agglomeration.
-              const auto &normals = fe_face.get_normal_vectors();
-
-              // const double penalty =
-              //   penalty_constant / PolyUtils::compute_h_orthogonal(
-              //                        f, polygon_boundary_vertices,
-              //                        normals[0]);
-
-              const double penalty =
-                penalty_constant / std::fabs(polytope->diameter());
-
-              for (unsigned int q_index : fe_face.quadrature_point_indices())
-                {
-                  for (unsigned int i = 0; i < dofs_per_cell; ++i)
-                    {
-                      for (unsigned int j = 0; j < dofs_per_cell; ++j)
-                        {
-                          cell_matrix(i, j) +=
-                            (-fe_face.shape_value(i, q_index) *
-                               fe_face.shape_grad(j, q_index) *
-                               normals[q_index] -
-                             fe_face.shape_grad(i, q_index) * normals[q_index] *
-                               fe_face.shape_value(j, q_index) +
-                             (penalty)*fe_face.shape_value(i, q_index) *
-                               fe_face.shape_value(j, q_index)) *
-                            fe_face.JxW(q_index);
-                        }
-                      cell_rhs(i) +=
-                        (penalty * analytical_solution_values[q_index] *
-                           fe_face.shape_value(i, q_index) -
-                         fe_face.shape_grad(i, q_index) * normals[q_index] *
-                           analytical_solution_values[q_index]) *
-                        fe_face.JxW(q_index);
-                    }
-                }
+              const Tensor<1, dim> &normal = fe_iv.normal_vector(q_index);
+              for (const unsigned int i : fe_iv.dof_indices())
+                for (const unsigned int j : fe_iv.dof_indices())
+                  face_matrix(i, j) +=
+                    (-fe_iv.jump_in_shape_values(i, q_index) *
+                       fe_iv.average_of_shape_gradients(j, q_index) * normal -
+                     fe_iv.average_of_shape_gradients(i, q_index) * normal *
+                       fe_iv.jump_in_shape_values(j, q_index) +
+                     penalty * fe_iv.jump_in_shape_values(i, q_index) *
+                       fe_iv.jump_in_shape_values(j, q_index)) *
+                    fe_iv.JxW(q_index);
             }
-          else
+
+          if (fe_iv.at_boundary())
             {
-              const auto &neigh_polytope = polytope->neighbor(f);
-#ifdef AGGLO_DEBUG
-              std::cout << "Neighbor is " << neigh_polytope->index()
-                        << std::endl;
-#endif
+              std::vector<double> boundary_values(fe_iv.n_quadrature_points());
+              analytical_solution->value_list(fe_iv.get_quadrature_points(),
+                                              boundary_values);
 
-
-              // This is necessary to loop over internal faces only once.
-              if (polytope->index() < neigh_polytope->index())
-                {
-                  unsigned int nofn =
-                    polytope->neighbor_of_agglomerated_neighbor(f);
-#ifdef AGGLO_DEBUG
-                  std::cout << "Neighbor of neighbor is:" << nofn << std::endl;
-#endif
-                  const auto &fe_faces =
-                    ah->reinit_interface(polytope, neigh_polytope, f, nofn);
-#ifdef AGGLO_DEBUG
-                  std::cout << "Reinited the interface:" << nofn << std::endl;
-#endif
-                  const auto &fe_faces0 = fe_faces.first;
-                  const auto &fe_faces1 = fe_faces.second;
-
-#ifdef AGGLO_DEBUG
-                  std::cout << "Local from current: " << f << std::endl;
-                  std::cout << "Local from neighbor: " << nofn << std::endl;
-
-                  std::cout << "Jump between " << polytope->index() << " and "
-                            << neigh_polytope->index() << std::endl;
-                  {
-                    std::cout << "Quadrature points from first polytope: "
-                              << std::endl;
-                    for (const auto &q : fe_faces0.get_quadrature_points())
-                      std::cout << q << std::endl;
-                    std::cout << "Quadrature points from second polytope: "
-                              << std::endl;
-                    for (const auto &q : fe_faces1.get_quadrature_points())
-                      std::cout << q << std::endl;
-
-
-                    std::cout << "Check: " << std::endl;
-                    const auto &points0 = fe_faces0.get_quadrature_points();
-                    const auto &points1 = fe_faces1.get_quadrature_points();
-                    for (size_t i = 0;
-                         i < fe_faces1.get_quadrature_points().size();
-                         ++i)
-                      {
-                        double d = (points0[i] - points1[i]).norm();
-                        AssertThrow(
-                          d < 1e-15,
-                          ExcMessage(
-                            "Face qpoints at the interface do not match!"));
-                        std::cout << d << std::endl;
-                      }
-                  }
-#endif
-
-                  std::vector<types::global_dof_index>
-                    local_dof_indices_neighbor(dofs_per_cell);
-
-                  M11 = 0.;
-                  M12 = 0.;
-                  M21 = 0.;
-                  M22 = 0.;
-
-                  const auto &normals = fe_faces0.get_normal_vectors();
-
-                  const double penalty =
-                    penalty_constant / std::fabs(polytope->diameter());
-
-                  // M11
-                  for (unsigned int q_index :
-                       fe_faces0.quadrature_point_indices())
-                    {
-#ifdef AGGLO_DEBUG
-                      std::cout << normals[q_index] << std::endl;
-#endif
-                      for (unsigned int i = 0; i < dofs_per_cell; ++i)
-                        {
-                          for (unsigned int j = 0; j < dofs_per_cell; ++j)
-                            {
-                              M11(i, j) +=
-                                (-0.5 * fe_faces0.shape_grad(i, q_index) *
-                                   normals[q_index] *
-                                   fe_faces0.shape_value(j, q_index) -
-                                 0.5 * fe_faces0.shape_grad(j, q_index) *
-                                   normals[q_index] *
-                                   fe_faces0.shape_value(i, q_index) +
-                                 (penalty)*fe_faces0.shape_value(i, q_index) *
-                                   fe_faces0.shape_value(j, q_index)) *
-                                fe_faces0.JxW(q_index);
-
-                              M12(i, j) +=
-                                (0.5 * fe_faces0.shape_grad(i, q_index) *
-                                   normals[q_index] *
-                                   fe_faces1.shape_value(j, q_index) -
-                                 0.5 * fe_faces1.shape_grad(j, q_index) *
-                                   normals[q_index] *
-                                   fe_faces0.shape_value(i, q_index) -
-                                 (penalty)*fe_faces0.shape_value(i, q_index) *
-                                   fe_faces1.shape_value(j, q_index)) *
-                                fe_faces1.JxW(q_index);
-
-                              // A10
-                              M21(i, j) +=
-                                (-0.5 * fe_faces1.shape_grad(i, q_index) *
-                                   normals[q_index] *
-                                   fe_faces0.shape_value(j, q_index) +
-                                 0.5 * fe_faces0.shape_grad(j, q_index) *
-                                   normals[q_index] *
-                                   fe_faces1.shape_value(i, q_index) -
-                                 (penalty)*fe_faces1.shape_value(i, q_index) *
-                                   fe_faces0.shape_value(j, q_index)) *
-                                fe_faces1.JxW(q_index);
-
-                              // A11
-                              M22(i, j) +=
-                                (0.5 * fe_faces1.shape_grad(i, q_index) *
-                                   normals[q_index] *
-                                   fe_faces1.shape_value(j, q_index) +
-                                 0.5 * fe_faces1.shape_grad(j, q_index) *
-                                   normals[q_index] *
-                                   fe_faces1.shape_value(i, q_index) +
-                                 (penalty)*fe_faces1.shape_value(i, q_index) *
-                                   fe_faces1.shape_value(j, q_index)) *
-                                fe_faces1.JxW(q_index);
-                            }
-                        }
-                    }
-
-                  neigh_polytope->get_dof_indices(local_dof_indices_neighbor);
-
-                  constraints.distribute_local_to_global(M11,
-                                                         local_dof_indices,
-                                                         system_matrix);
-                  constraints.distribute_local_to_global(
-                    M12,
-                    local_dof_indices,
-                    local_dof_indices_neighbor,
-                    system_matrix);
-                  constraints.distribute_local_to_global(
-                    M21,
-                    local_dof_indices_neighbor,
-                    local_dof_indices,
-                    system_matrix);
-                  constraints.distribute_local_to_global(
-                    M22, local_dof_indices_neighbor, system_matrix);
-                } // Loop only once trough internal faces
+              for (const unsigned int q_index :
+                   fe_iv.quadrature_point_indices())
+                for (const unsigned int i : fe_iv.dof_indices())
+                  face_rhs(i) +=
+                    (penalty * fe_iv.jump_in_shape_values(i, q_index) -
+                     fe_iv.average_of_shape_gradients(i, q_index) *
+                       fe_iv.normal_vector(q_index)) *
+                    boundary_values[q_index] * fe_iv.JxW(q_index);
             }
+
+          constraints.distribute_local_to_global(
+            face_matrix,
+            face_rhs,
+            fe_iv.get_interface_dof_indices(),
+            system_matrix,
+            system_rhs);
         } // Loop over faces of current cell
-
-      // distribute DoFs
-      constraints.distribute_local_to_global(
-        cell_matrix, cell_rhs, local_dof_indices, system_matrix, system_rhs);
     } // Loop over cells
 }
 
@@ -1060,6 +902,7 @@ Poisson<dim>::output_results()
     PolyUtils::compute_global_error(*ah,
                                     solution,
                                     *analytical_solution,
+                                    quadrature,
                                     {VectorTools::L2_norm,
                                      VectorTools::H1_seminorm},
                                     errors);

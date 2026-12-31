@@ -20,11 +20,6 @@
 
 #include <agglomeration_handler.h>
 
-DeclExceptionMsg(
-  ExcWrongFEPolytopeValues,
-  "The FEPolytopeValues object must be created with the element returned by "
-  "AgglomerationHandler::get_fe(). hp::FECollection is not supported.");
-
 
 template <int dim, int spacedim>
 AgglomerationHandler<dim, spacedim>::AgglomerationHandler(
@@ -644,30 +639,36 @@ AgglomerationHandler<dim, spacedim>::exchange_interface_values()
 
 
 template <int dim, int spacedim>
-void
-AgglomerationHandler<dim, spacedim>::collect_quadrature(
-  const AgglomerationContainer &cells,
+Quadrature<dim>
+AgglomerationHandler<dim, spacedim>::agglomerated_quadrature(
+  const typename AgglomerationHandler<dim, spacedim>::AgglomerationContainer
+    &cells,
   const typename Triangulation<dim, spacedim>::active_cell_iterator
-                               &master_cell,
-  std::vector<Point<spacedim>> &points,
-  std::vector<double>          &JxWs) const
+    &master_cell) const
 {
-  const auto append = [&](const FEValues<dim, spacedim> &fe_values) {
-    const auto &cell_points = fe_values.get_quadrature_points();
-    const auto &cell_JxWs   = fe_values.get_JxW_values();
-    points.insert(points.end(), cell_points.begin(), cell_points.end());
-    JxWs.insert(JxWs.end(), cell_JxWs.begin(), cell_JxWs.end());
-  };
+  Assert(is_master_cell(master_cell),
+         ExcMessage("This must be a master cell."));
+
+  std::vector<Point<dim>> vec_pts;
+  std::vector<double>     vec_JxWs;
 
   if (!is_hp_collection)
     {
       // Original version: handle case without hp::FECollection
-      points.reserve(cells.size() * agglomeration_quad.size());
-      JxWs.reserve(cells.size() * agglomeration_quad.size());
       for (const auto &dummy_cell : cells)
         {
           no_values->reinit(dummy_cell);
-          append(*no_values);
+          auto q_points    = no_values->get_quadrature_points(); // real qpoints
+          const auto &JxWs = no_values->get_JxW_values();
+
+          std::transform(q_points.begin(),
+                         q_points.end(),
+                         std::back_inserter(vec_pts),
+                         [&](const Point<spacedim> &p) { return p; });
+          std::transform(JxWs.begin(),
+                         JxWs.end(),
+                         std::back_inserter(vec_JxWs),
+                         [&](const double w) { return w; });
         }
     }
   else
@@ -695,112 +696,33 @@ AgglomerationHandler<dim, spacedim>::collect_quadrature(
                                master_cell_as_dh_iterator->active_fe_index(),
                                0,
                                0);
-          append(hp_no_values->get_present_fe_values());
+          auto        q_points = hp_no_values->get_present_fe_values()
+                                   .get_quadrature_points(); // real qpoints
+          const auto &JxWs =
+            hp_no_values->get_present_fe_values().get_JxW_values();
+
+          std::transform(q_points.begin(),
+                         q_points.end(),
+                         std::back_inserter(vec_pts),
+                         [&](const Point<spacedim> &p) { return p; });
+          std::transform(JxWs.begin(),
+                         JxWs.end(),
+                         std::back_inserter(vec_JxWs),
+                         [&](const double w) { return w; });
         }
     }
-}
-
-
-
-template <int dim, int spacedim>
-void
-AgglomerationHandler<dim, spacedim>::collect_face_quadrature(
-  const AgglomerationIterator<dim, spacedim> &polytope,
-  const unsigned int                          face_index,
-  std::vector<Point<spacedim>>               &points,
-  std::vector<double>                        &JxWs,
-  std::vector<Tensor<1, spacedim>>           &normals) const
-{
-  const auto &neigh_polytope = polytope->neighbor(face_index);
-
-  const CellId polytope_in_id = polytope->id();
-
-  CellId polytope_out_id;
-  if (neigh_polytope.state() == IteratorState::valid)
-    polytope_out_id = neigh_polytope->id();
-  else
-    polytope_out_id = polytope_in_id; // on the boundary. Same id
-
-  const auto &common_face =
-    polytope_cache.interface.at({polytope_in_id, polytope_out_id});
-
-  const auto append = [&](const FEFaceValues<dim, spacedim> &fe_face_values) {
-    const auto &face_points  = fe_face_values.get_quadrature_points();
-    const auto &face_JxWs    = fe_face_values.get_JxW_values();
-    const auto &face_normals = fe_face_values.get_normal_vectors();
-    points.insert(points.end(), face_points.begin(), face_points.end());
-    JxWs.insert(JxWs.end(), face_JxWs.begin(), face_JxWs.end());
-    normals.insert(normals.end(), face_normals.begin(), face_normals.end());
-  };
-
-  if (!is_hp_collection)
-    {
-      // Original version: handle case without hp::FECollection
-      const unsigned int expected_qpoints =
-        common_face.size() * agglomeration_face_quad.size();
-      points.reserve(expected_qpoints);
-      JxWs.reserve(expected_qpoints);
-      normals.reserve(expected_qpoints);
-
-      for (const auto &[deal_cell, local_face_idx] : common_face)
-        {
-          no_face_values->reinit(deal_cell, local_face_idx);
-          append(*no_face_values);
-        }
-    }
-  else
-    {
-      // Handle the hp::FECollection case
-      unsigned int higher_order_quad_index = polytope->active_fe_index();
-      if (neigh_polytope.state() == IteratorState::valid)
-        if (agglomeration_face_quad_collection[polytope->active_fe_index()]
-              .size() <
-            agglomeration_face_quad_collection[neigh_polytope
-                                                 ->active_fe_index()]
-              .size())
-          higher_order_quad_index = neigh_polytope->active_fe_index();
-
-      const unsigned int expected_qpoints =
-        common_face.size() *
-        agglomeration_face_quad_collection[higher_order_quad_index].size();
-      points.reserve(expected_qpoints);
-      JxWs.reserve(expected_qpoints);
-      normals.reserve(expected_qpoints);
-
-      for (const auto &[deal_cell, local_face_idx] : common_face)
-        {
-          hp_no_face_values->reinit(
-            deal_cell, local_face_idx, higher_order_quad_index, 0, 0);
-          append(hp_no_face_values->get_present_fe_values());
-        }
-    }
-}
-
-
-
-template <int dim, int spacedim>
-Quadrature<dim>
-AgglomerationHandler<dim, spacedim>::agglomerated_quadrature(
-  const typename AgglomerationHandler<dim, spacedim>::AgglomerationContainer
-    &cells,
-  const typename Triangulation<dim, spacedim>::active_cell_iterator
-    &master_cell) const
-{
-  Assert(is_master_cell(master_cell),
-         ExcMessage("This must be a master cell."));
-
-  std::vector<Point<dim>> points;
-  std::vector<double>     JxWs;
-  collect_quadrature(cells, master_cell, points, JxWs);
 
   // Map back each point in real space by using the map associated to the
   // bounding box.
-  const auto &bbox =
+  std::vector<Point<dim>> unit_points(vec_pts.size());
+  const auto             &bbox =
     bboxes[master2polygon.at(master_cell->active_cell_index())];
-  for (Point<dim> &p : points)
-    p = bbox.real_to_unit(p);
+  unit_points.reserve(vec_pts.size());
 
-  return Quadrature<dim>(points, JxWs);
+  for (unsigned int i = 0; i < vec_pts.size(); i++)
+    unit_points[i] = bbox.real_to_unit(vec_pts[i]);
+
+  return Quadrature<dim>(unit_points, vec_JxWs);
 }
 
 
@@ -1002,94 +924,6 @@ AgglomerationHandler<dim, spacedim>::reinit_interface(
 
       return my_p;
     }
-}
-
-
-
-template <int dim, int spacedim>
-void
-AgglomerationHandler<dim, spacedim>::reinit_values(
-  const AgglomerationIterator<dim, spacedim> &polytope,
-  FEPolytopeValues<dim>                      &fe_values) const
-{
-  Assert(!is_hp_collection && fe_values.get_fe() == *fe,
-         ExcWrongFEPolytopeValues());
-
-  std::vector<Point<spacedim>> points;
-  std::vector<double>          JxWs;
-  collect_quadrature(polytope->get_agglomerate(),
-                     polytope->as_dof_handler_iterator(agglo_dh),
-                     points,
-                     JxWs);
-
-  fe_values.reinit(polytope->get_bounding_box(), points, JxWs);
-}
-
-
-
-template <int dim, int spacedim>
-void
-AgglomerationHandler<dim, spacedim>::reinit_face_values(
-  const AgglomerationIterator<dim, spacedim> &polytope,
-  const unsigned int                          face_index,
-  FEPolytopeValues<dim>                      &fe_face_values) const
-{
-  Assert(!is_hp_collection && fe_face_values.get_fe() == *fe,
-         ExcWrongFEPolytopeValues());
-
-  std::vector<Point<spacedim>>     points;
-  std::vector<double>              JxWs;
-  std::vector<Tensor<1, spacedim>> normals;
-  collect_face_quadrature(polytope, face_index, points, JxWs, normals);
-
-  fe_face_values.reinit(polytope->get_bounding_box(), points, JxWs, normals);
-}
-
-
-
-template <int dim, int spacedim>
-void
-AgglomerationHandler<dim, spacedim>::reinit_interface_values(
-  const AgglomerationIterator<dim, spacedim> &polytope_in,
-  const AgglomerationIterator<dim, spacedim> &neigh_polytope,
-  const unsigned int                          local_in,
-  const unsigned int                          local_neigh,
-  FEPolytopeValues<dim>                      &fe_values_in,
-  FEPolytopeValues<dim>                      &fe_values_out) const
-{
-  Assert(!is_hp_collection && fe_values_in.get_fe() == *fe &&
-           fe_values_out.get_fe() == *fe,
-         ExcWrongFEPolytopeValues());
-  AssertDimension(local_neigh,
-                  polytope_in->neighbor_of_agglomerated_neighbor(local_in));
-
-  std::vector<Point<spacedim>>     points;
-  std::vector<double>              JxWs;
-  std::vector<Tensor<1, spacedim>> normals;
-  if (neigh_polytope->is_locally_owned())
-    collect_face_quadrature(polytope_in, local_in, points, JxWs, normals);
-  else
-    {
-      // As in reinit_interface(), use the points received from the neighbor.
-      // Their order is that of recv_values and recv_gradients.
-      const types::subdomain_id neigh_rank = neigh_polytope->subdomain_id();
-      const std::pair<CellId, unsigned int> neigh_face{neigh_polytope->id(),
-                                                       local_neigh};
-      points  = recv_qpoints.at(neigh_rank).at(neigh_face);
-      JxWs    = recv_jxws.at(neigh_rank).at(neigh_face);
-      normals = recv_normals.at(neigh_rank).at(neigh_face);
-      for (Tensor<1, spacedim> &normal : normals)
-        normal *= -1.;
-    }
-
-  fe_values_in.reinit(polytope_in->get_bounding_box(), points, JxWs, normals);
-
-  for (Tensor<1, spacedim> &normal : normals)
-    normal *= -1.;
-  fe_values_out.reinit(neigh_polytope->get_bounding_box(),
-                       points,
-                       JxWs,
-                       normals);
 }
 
 
@@ -1300,22 +1134,112 @@ namespace dealii
         Assert(handler.is_master_cell(cell),
                ExcMessage("This cell must be a master one."));
 
-        const AgglomerationIterator<dim, spacedim> polytope{cell, &handler};
+        AgglomerationIterator<dim, spacedim> it{cell, &handler};
+        const auto &neigh_polytope = it->neighbor(face_index);
 
-        std::vector<Point<spacedim>> points;
-        std::vector<double>          weights;
-        std::vector<Tensor<1, dim>>  normals;
-        handler.collect_face_quadrature(
-          polytope, face_index, points, weights, normals);
+        const CellId polytope_in_id = cell->id();
 
         // Retrieve the bounding box of the agglomeration
         const auto &bbox =
           handler.bboxes[handler.master2polygon.at(cell->active_cell_index())];
-        for (Point<spacedim> &p : points)
-          p = bbox.real_to_unit(p);
+
+        CellId polytope_out_id;
+        if (neigh_polytope.state() == IteratorState::valid)
+          polytope_out_id = neigh_polytope->id();
+        else
+          polytope_out_id = polytope_in_id; // on the boundary. Same id
+
+        const auto &common_face = handler.polytope_cache.interface.at(
+          {polytope_in_id, polytope_out_id});
+
+        std::vector<Point<spacedim>> final_unit_q_points;
+        std::vector<double>          final_weights;
+        std::vector<Tensor<1, dim>>  final_normals;
+
+        if (!handler.is_hp_collection)
+          {
+            // Original version: handle case without hp::FECollection
+            const unsigned int expected_qpoints =
+              common_face.size() * handler.agglomeration_face_quad.size();
+            final_unit_q_points.reserve(expected_qpoints);
+            final_weights.reserve(expected_qpoints);
+            final_normals.reserve(expected_qpoints);
+
+
+            for (const auto &[deal_cell, local_face_idx] : common_face)
+              {
+                handler.no_face_values->reinit(deal_cell, local_face_idx);
+
+                const auto &q_points =
+                  handler.no_face_values->get_quadrature_points();
+                const auto &JxWs = handler.no_face_values->get_JxW_values();
+                const auto &normals =
+                  handler.no_face_values->get_normal_vectors();
+
+                const unsigned int n_qpoints_agglo = q_points.size();
+
+                for (unsigned int q = 0; q < n_qpoints_agglo; ++q)
+                  {
+                    final_unit_q_points.push_back(
+                      bbox.real_to_unit(q_points[q]));
+                    final_weights.push_back(JxWs[q]);
+                    final_normals.push_back(normals[q]);
+                  }
+              }
+          }
+        else
+          {
+            // Handle the hp::FECollection case
+            unsigned int higher_order_quad_index = cell->active_fe_index();
+            if (neigh_polytope.state() == IteratorState::valid)
+              if (handler
+                    .agglomeration_face_quad_collection[cell->active_fe_index()]
+                    .size() <
+                  handler
+                    .agglomeration_face_quad_collection[neigh_polytope
+                                                          ->active_fe_index()]
+                    .size())
+                higher_order_quad_index = neigh_polytope->active_fe_index();
+
+            const unsigned int expected_qpoints =
+              common_face.size() *
+              handler
+                .agglomeration_face_quad_collection[higher_order_quad_index]
+                .size();
+            final_unit_q_points.reserve(expected_qpoints);
+            final_weights.reserve(expected_qpoints);
+            final_normals.reserve(expected_qpoints);
+
+            for (const auto &[deal_cell, local_face_idx] : common_face)
+              {
+                handler.hp_no_face_values->reinit(
+                  deal_cell, local_face_idx, higher_order_quad_index, 0, 0);
+
+                const auto &q_points =
+                  handler.hp_no_face_values->get_present_fe_values()
+                    .get_quadrature_points();
+                const auto &JxWs =
+                  handler.hp_no_face_values->get_present_fe_values()
+                    .get_JxW_values();
+                const auto &normals =
+                  handler.hp_no_face_values->get_present_fe_values()
+                    .get_normal_vectors();
+
+                const unsigned int n_qpoints_agglo = q_points.size();
+
+                for (unsigned int q = 0; q < n_qpoints_agglo; ++q)
+                  {
+                    final_unit_q_points.push_back(
+                      bbox.real_to_unit(q_points[q]));
+                    final_weights.push_back(JxWs[q]);
+                    final_normals.push_back(normals[q]);
+                  }
+              }
+          }
+
 
         NonMatching::ImmersedSurfaceQuadrature<dim, spacedim> surface_quad(
-          points, weights, normals);
+          final_unit_q_points, final_weights, final_normals);
 
         if (!handler.is_hp_collection)
           {

@@ -21,6 +21,7 @@
 #include <deal.II/base/exceptions.h>
 #include <deal.II/base/observer_pointer.h>
 #include <deal.II/base/point.h>
+#include <deal.II/base/quadrature.h>
 #include <deal.II/base/scalar_polynomials_base.h>
 #include <deal.II/base/std_cxx20/iota_view.h>
 #include <deal.II/base/tensor.h>
@@ -29,19 +30,28 @@
 #include <deal.II/fe/fe.h>
 #include <deal.II/fe/fe_poly.h>
 #include <deal.II/fe/fe_update_flags.h>
-#include <deal.II/fe/fe_values_base.h>
+#include <deal.II/fe/fe_values.h>
+#include <deal.II/fe/mapping.h>
 
 #include <deal.II/lac/read_vector.h>
 
 #include <boost/container/small_vector.hpp>
 
+#include <memory>
 #include <vector>
 
+
+// Forward declarations
+#ifndef DOXYGEN
+template <int, int>
+class AgglomerationIterator;
+#endif
 
 DEAL_II_NAMESPACE_OPEN
 
 /**
- * Values and derivatives of the shape functions of a polytope at given points.
+ * Values and derivatives of the shape functions of a polytope at the points of
+ * a quadrature.
  *
  * In discontinuous Galerkin methods on polytopic meshes, the shape functions
  * of a polytope can be defined on its bounding box. If the box has the lower
@@ -64,33 +74,40 @@ DEAL_II_NAMESPACE_OPEN
  * This class evaluates these formulas. It is used like FEValues, and its
  * functions have the same names and the same meaning:
  * @code
- *   FEPolytopeValues<dim> fe_values(fe, update_gradients | update_JxW_values);
+ *   FEPolytopeValues<dim> fe_values(mapping,
+ *                                   fe,
+ *                                   quadrature,
+ *                                   update_gradients | update_JxW_values);
  *
- *   // For each polytope:
- *   fe_values.reinit(bounding_box, points, weights);
- *   for (const unsigned int q : fe_values.quadrature_point_indices())
- *     for (const unsigned int i : fe_values.dof_indices())
- *       for (const unsigned int j : fe_values.dof_indices())
- *         cell_matrix(i, j) += fe_values.shape_grad(i, q) *
- *                              fe_values.shape_grad(j, q) * fe_values.JxW(q);
+ *   for (const auto &polytope : ah.polytope_iterators())
+ *     {
+ *       fe_values.reinit(polytope);
+ *       for (const unsigned int q : fe_values.quadrature_point_indices())
+ *         for (const unsigned int i : fe_values.dof_indices())
+ *           for (const unsigned int j : fe_values.dof_indices())
+ *             cell_matrix(i, j) += fe_values.shape_grad(i, q) *
+ *                                  fe_values.shape_grad(j, q) *
+ *                                  fe_values.JxW(q);
+ *     }
  * @endcode
+ * The mapping and the quadrature are those of the background cells, that is, of
+ * the cells that form a polytope. The quadrature points of the polytope are the
+ * ones of all its background cells, in the order of
+ * <code>polytope->get_agglomerate()</code>. Their number is different for each
+ * polytope, so n_quadrature_points() is a function.
  *
- * The differences from FEValues come from the fact that each polytope has its
- * own quadrature:
- * - reinit() takes the quadrature points, weights and normal vectors in real
- *   space, and no cell. There is no Mapping. The same class works for the
- *   interior of a polytope and for its faces.
- * - The number of quadrature points can change with every call of reinit(), so
- *   n_quadrature_points() is a function.
- * - The memory is reused. reinit() itself allocates only if there are more
- *   quadrature points than in all the previous calls.
+ * For the faces of a polytope, there is the class FEPolytopeInterfaceValues.
+ * For any other quadrature, there is a reinit() function that takes the
+ * bounding box and the quadrature points. It needs no mesh.
  *
  * All the scalar elements derived from FE_Poly are supported, for example
  * FE_DGQ, FE_DGP and FE_SimplexDGP. The only exception is FE_Hermite, since it
  * rescales its shape functions on each cell. Vector-valued elements, such as
  * FESystem, are not supported.
  *
- * As for FEValues, each thread needs its own object.
+ * As for FEValues, each thread needs its own object, and objects cannot be
+ * copied. A copy constructor of a ScratchData class can create a new object
+ * from get_mapping(), get_fe(), get_quadrature() and get_update_flags().
  */
 template <int dim>
 class FEPolytopeValues
@@ -102,17 +119,41 @@ public:
   const unsigned int dofs_per_cell;
 
   /**
-   * Constructor. The @p flags select what reinit() computes. They are a
-   * combination of update_values, update_gradients, update_hessians,
-   * update_quadrature_points, update_JxW_values and update_normal_vectors.
+   * Constructor. The arguments are those of FEValues. The @p mapping and the
+   * @p quadrature refer to the background cells.
    *
-   * This object stores a pointer to @p fe, which must live at least as long.
+   * The @p flags select what reinit() computes. They are a combination of
+   * update_values, update_gradients, update_hessians, update_quadrature_points
+   * and update_JxW_values.
+   *
+   * This object stores pointers to @p mapping and @p fe, which must live at
+   * least as long.
+   */
+  FEPolytopeValues(const Mapping<dim>       &mapping,
+                   const FiniteElement<dim> &fe,
+                   const Quadrature<dim>    &quadrature,
+                   const UpdateFlags         flags);
+
+  /**
+   * Constructor for objects that are only used with the reinit() function that
+   * takes the quadrature points. Here, the @p flags can also contain
+   * update_normal_vectors.
    */
   FEPolytopeValues(const FiniteElement<dim> &fe, const UpdateFlags flags);
 
   /**
-   * Evaluate the shape functions of the polytope with the bounding box @p box.
-   * All the arguments are in real space.
+   * Evaluate the shape functions of @p polytope at the quadrature points of all
+   * its background cells. The polytope must be locally owned.
+   */
+  void
+  reinit(const AgglomerationIterator<dim, dim> &polytope);
+
+  /**
+   * Evaluate the shape functions of the polytope with the bounding box @p box
+   * at the given points. All the arguments are in real space.
+   *
+   * The arrays of this object are reused: they grow only if there are more
+   * points than in all the previous calls.
    *
    * @param[in] box The bounding box. Its side lengths must not be zero.
    * @param[in] points The points at which to evaluate the shape functions.
@@ -149,10 +190,18 @@ public:
   shape_hessian(const unsigned int i, const unsigned int q) const;
 
   /**
-   * Values of a finite element function at the quadrature points. As in the
-   * function of FEValues with the same arguments, @p indices are the global
-   * indices of the degrees of freedom of the polytope, and @p values must have
-   * the right size.
+   * Values of a finite element function at the quadrature points of the
+   * polytope given to reinit(). The vector @p values must have
+   * n_quadrature_points() entries.
+   */
+  template <typename Number>
+  void
+  get_function_values(const ReadVector<Number> &fe_function,
+                      std::vector<Number>      &values) const;
+
+  /**
+   * Same as above, but @p indices are the global indices of the degrees of
+   * freedom. They are needed if reinit() was called without a polytope.
    */
   template <typename Number>
   void
@@ -161,7 +210,16 @@ public:
                       std::vector<Number> &values) const;
 
   /**
-   * Same as above, but for the gradients.
+   * Gradients of a finite element function at the quadrature points of the
+   * polytope given to reinit().
+   */
+  template <typename Number>
+  void
+  get_function_gradients(const ReadVector<Number>            &fe_function,
+                         std::vector<Tensor<1, dim, Number>> &gradients) const;
+
+  /**
+   * Same as above, but with the given indices of the degrees of freedom.
    */
   template <typename Number>
   void
@@ -171,7 +229,8 @@ public:
     std::vector<Tensor<1, dim, Number>>            &gradients) const;
 
   /**
-   * Weight of the <tt>q</tt>th quadrature point, as given to reinit().
+   * Weight of the <tt>q</tt>th quadrature point. It includes the volume or
+   * surface element.
    */
   double
   JxW(const unsigned int q) const;
@@ -215,7 +274,7 @@ public:
   side_length(const unsigned int direction) const;
 
   /**
-   * Number of quadrature points given to the last call of reinit().
+   * Number of quadrature points of the last call of reinit().
    */
   unsigned int
   n_quadrature_points() const;
@@ -233,15 +292,60 @@ public:
   dof_indices() const;
 
   /**
+   * The mapping given to the constructor.
+   */
+  const Mapping<dim> &
+  get_mapping() const;
+
+  /**
    * The finite element given to the constructor.
    */
   const FiniteElement<dim> &
   get_fe() const;
 
+  /**
+   * The quadrature given to the constructor.
+   */
+  const Quadrature<dim> &
+  get_quadrature() const;
+
+  /**
+   * The update flags given to the constructor.
+   */
+  UpdateFlags
+  get_update_flags() const;
+
+  /**
+   * Exception
+   */
+  DeclExceptionMsg(ExcNoBackgroundCells,
+                   "This function needs an object that was created with a "
+                   "mapping and a quadrature.");
+
+  /**
+   * Exception
+   */
+  DeclExceptionMsg(ExcNoPolytope,
+                   "The degrees of freedom are not known, because reinit() was "
+                   "not called with a polytope. Give their indices to this "
+                   "function.");
+
 private:
   const ObserverPointer<const FE_Poly<dim>> fe;
 
   const UpdateFlags update_flags;
+
+  /**
+   * Quadrature points and weights of the background cells. The pointer is empty
+   * if the constructor got no mapping and no quadrature.
+   */
+  std::unique_ptr<FEValues<dim>> background_values;
+
+  /**
+   * Degrees of freedom of the polytope given to reinit(). The vector is empty
+   * if there was no polytope.
+   */
+  std::vector<types::global_dof_index> local_dof_indices;
 
   unsigned int n_points;
 
@@ -266,11 +370,41 @@ private:
   std::vector<double>         unit_values;
   std::vector<Tensor<1, dim>> unit_gradients;
   std::vector<Tensor<2, dim>> unit_hessians;
+
+  /**
+   * Evaluate the shape functions of @p polytope, which can also be ghosted, at
+   * the given points.
+   */
+  void
+  reinit_at_points(const AgglomerationIterator<dim, dim> &polytope,
+                   const std::vector<Point<dim>>         &points,
+                   const std::vector<double>             &weights,
+                   const std::vector<Tensor<1, dim>>     &normals = {});
+
+  template <int>
+  friend class FEPolytopeInterfaceValues;
 };
 
 
 
 // ------------------------------ template functions ------------------------
+
+template <int dim>
+FEPolytopeValues<dim>::FEPolytopeValues(const Mapping<dim>       &mapping,
+                                        const FiniteElement<dim> &fe,
+                                        const Quadrature<dim>    &quadrature,
+                                        const UpdateFlags         flags)
+  : FEPolytopeValues(fe, flags)
+{
+  Assert(!(flags & update_normal_vectors),
+         ExcMessage("The interior of a polytope has no normal vectors. Use "
+                    "FEPolytopeInterfaceValues for its faces."));
+
+  background_values = std::make_unique<FEValues<dim>>(
+    mapping, fe, quadrature, update_quadrature_points | update_JxW_values);
+}
+
+
 
 template <int dim>
 FEPolytopeValues<dim>::FEPolytopeValues(const FiniteElement<dim> &fe,
@@ -314,11 +448,59 @@ FEPolytopeValues<dim>::FEPolytopeValues(const FiniteElement<dim> &fe,
 
 template <int dim>
 void
+FEPolytopeValues<dim>::reinit(const AgglomerationIterator<dim, dim> &polytope)
+{
+  Assert(background_values != nullptr, ExcNoBackgroundCells());
+  Assert(polytope->is_locally_owned(),
+         ExcMessage("The background cells of a ghosted polytope are not "
+                    "known."));
+
+  std::vector<Point<dim>> points;
+  std::vector<double>     weights;
+  for (const auto &cell : polytope->get_agglomerate())
+    {
+      background_values->reinit(cell);
+      const auto &cell_points  = background_values->get_quadrature_points();
+      const auto &cell_weights = background_values->get_JxW_values();
+      points.insert(points.end(), cell_points.begin(), cell_points.end());
+      weights.insert(weights.end(), cell_weights.begin(), cell_weights.end());
+    }
+
+  reinit_at_points(polytope, points, weights);
+}
+
+
+
+template <int dim>
+void
+FEPolytopeValues<dim>::reinit_at_points(
+  const AgglomerationIterator<dim, dim> &polytope,
+  const std::vector<Point<dim>>         &points,
+  const std::vector<double>             &weights,
+  const std::vector<Tensor<1, dim>>     &normals)
+{
+  // The element of a ghosted polytope is not known.
+  Assert(!polytope->is_locally_owned() || polytope->get_fe() == *fe,
+         ExcMessage("This object must be created with the element of the "
+                    "polytope, which is the one returned by "
+                    "AgglomerationHandler::get_fe()."));
+
+  reinit(polytope->get_bounding_box(), points, weights, normals);
+
+  local_dof_indices.resize(dofs_per_cell);
+  polytope->get_dof_indices(local_dof_indices);
+}
+
+
+
+template <int dim>
+void
 FEPolytopeValues<dim>::reinit(const BoundingBox<dim>            &box,
                               const std::vector<Point<dim>>     &points,
                               const std::vector<double>         &weights,
                               const std::vector<Tensor<1, dim>> &normals)
 {
+  local_dof_indices.clear();
   n_points = points.size();
 
   Tensor<1, dim> inverse_side_lengths;
@@ -389,6 +571,19 @@ template <int dim>
 template <typename Number>
 void
 FEPolytopeValues<dim>::get_function_values(
+  const ReadVector<Number> &fe_function,
+  std::vector<Number>      &values) const
+{
+  Assert(!local_dof_indices.empty(), ExcNoPolytope());
+  get_function_values(fe_function, local_dof_indices, values);
+}
+
+
+
+template <int dim>
+template <typename Number>
+void
+FEPolytopeValues<dim>::get_function_values(
   const ReadVector<Number>                       &fe_function,
   const ArrayView<const types::global_dof_index> &indices,
   std::vector<Number>                            &values) const
@@ -397,8 +592,7 @@ FEPolytopeValues<dim>::get_function_values(
   AssertDimension(values.size(), n_points);
 
   boost::container::small_vector<Number, 200> dof_values(dofs_per_cell);
-  auto view = make_array_view(dof_values.begin(), dof_values.end());
-  fe_function.extract_subvector_to(indices, view);
+  fe_function.extract_subvector_to(indices, dof_values);
 
   for (const unsigned int q : quadrature_point_indices())
     {
@@ -406,6 +600,19 @@ FEPolytopeValues<dim>::get_function_values(
       for (const unsigned int i : dof_indices())
         values[q] += dof_values[i] * shape_value(i, q);
     }
+}
+
+
+
+template <int dim>
+template <typename Number>
+void
+FEPolytopeValues<dim>::get_function_gradients(
+  const ReadVector<Number>            &fe_function,
+  std::vector<Tensor<1, dim, Number>> &gradients) const
+{
+  Assert(!local_dof_indices.empty(), ExcNoPolytope());
+  get_function_gradients(fe_function, local_dof_indices, gradients);
 }
 
 
@@ -422,8 +629,7 @@ FEPolytopeValues<dim>::get_function_gradients(
   AssertDimension(gradients.size(), n_points);
 
   boost::container::small_vector<Number, 200> dof_values(dofs_per_cell);
-  auto view = make_array_view(dof_values.begin(), dof_values.end());
-  fe_function.extract_subvector_to(indices, view);
+  fe_function.extract_subvector_to(indices, dof_values);
 
   for (const unsigned int q : quadrature_point_indices())
     {
@@ -561,6 +767,7 @@ template <int dim>
 inline unsigned int
 FEPolytopeValues<dim>::n_quadrature_points() const
 {
+  Assert(side_lengths[0] > 0., typename FEValuesBase<dim>::ExcNotReinited());
   return n_points;
 }
 
@@ -570,7 +777,8 @@ template <int dim>
 inline std_cxx20::ranges::iota_view<unsigned int, unsigned int>
 FEPolytopeValues<dim>::quadrature_point_indices() const
 {
-  return std_cxx20::ranges::iota_view<unsigned int, unsigned int>(0U, n_points);
+  return std_cxx20::ranges::iota_view<unsigned int, unsigned int>(
+    0U, n_quadrature_points());
 }
 
 
@@ -586,10 +794,39 @@ FEPolytopeValues<dim>::dof_indices() const
 
 
 template <int dim>
+inline const Mapping<dim> &
+FEPolytopeValues<dim>::get_mapping() const
+{
+  Assert(background_values != nullptr, ExcNoBackgroundCells());
+  return background_values->get_mapping();
+}
+
+
+
+template <int dim>
 inline const FiniteElement<dim> &
 FEPolytopeValues<dim>::get_fe() const
 {
   return *fe;
+}
+
+
+
+template <int dim>
+inline const Quadrature<dim> &
+FEPolytopeValues<dim>::get_quadrature() const
+{
+  Assert(background_values != nullptr, ExcNoBackgroundCells());
+  return background_values->get_quadrature();
+}
+
+
+
+template <int dim>
+inline UpdateFlags
+FEPolytopeValues<dim>::get_update_flags() const
+{
+  return update_flags;
 }
 
 DEAL_II_NAMESPACE_CLOSE

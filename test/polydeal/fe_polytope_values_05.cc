@@ -57,7 +57,8 @@ test(Triangulation<dim>        &tria,
                           face_quadrature);
 
   TrilinosWrappers::SparseMatrix matrix, expected_matrix;
-  PolyUtils::assemble_dg_matrix_with_polytope_values(matrix, fe, ah);
+  PolyUtils::assemble_dg_matrix_with_polytope_values(
+    matrix, fe, ah, quadrature, face_quadrature);
   PolyUtils::assemble_dg_matrix(expected_matrix, fe, ah);
 
   expected_matrix.add(-1., matrix);

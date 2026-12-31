@@ -10,8 +10,9 @@
 //
 // -----------------------------------------------------------------------------
 
-// Check that FEPolytopeValues::reinit() reuses its memory: after the polytope
-// with the largest number of quadrature points, it must not allocate any more.
+// Check that FEPolytopeValues::reinit(box, points, weights, normals) reuses its
+// memory: after the call with the largest number of points, it must not
+// allocate any more.
 
 #include <deal.II/base/config.h>
 
@@ -77,7 +78,7 @@ test(const FiniteElement<dim> &fe)
     return n_allocations - n_previous_allocations;
   };
 
-  reinit(4);
+  AssertThrow(reinit(4) > 0, ExcInternalError());
   for (const unsigned int n_points_1d : {2, 0, 3, 4})
     AssertThrow(reinit(n_points_1d) == 0, ExcInternalError());
 }

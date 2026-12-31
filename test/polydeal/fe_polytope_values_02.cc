@@ -10,10 +10,11 @@
 //
 // -----------------------------------------------------------------------------
 
-// Compare the functions of AgglomerationHandler that use FEPolytopeValues with
-// reinit() and reinit_interface(), on all the polytopes, faces and interfaces
-// of balls agglomerated with METIS and with an R-tree. The weights must also
-// add up to the volume of each polytope and to the area of each face.
+// Compare FEPolytopeValues and FEPolytopeInterfaceValues with the functions
+// reinit() and reinit_interface() of AgglomerationHandler, on all the
+// polytopes, faces and interfaces of balls agglomerated with METIS and with an
+// R-tree. The weights must also add up to the volume of each polytope and to
+// the area of each face.
 
 #include <deal.II/base/bounding_box.h>
 #include <deal.II/base/exceptions.h>
@@ -34,6 +35,7 @@
 #include <deal.II/numerics/rtree.h>
 
 #include <agglomeration_handler.h>
+#include <fe_polytope_interface_values.h>
 #include <fe_polytope_values.h>
 #include <poly_utils.h>
 
@@ -107,7 +109,7 @@ compare(const FEPolytopeValues<dim> &fe_values,
 
 
 // The neighbor of a ghosted interface has no FEValues object. Compare with what
-// its process has sent.
+// its process has sent. There, the quadrature points can have another order.
 template <int dim>
 void
 compare_ghosted(const FEPolytopeValues<dim>      &fe_values,
@@ -117,25 +119,39 @@ compare_ghosted(const FEPolytopeValues<dim>      &fe_values,
 {
   const types::subdomain_id             rank = neighbor->subdomain_id();
   const std::pair<CellId, unsigned int> face(neighbor->id(), face_of_neighbor);
-
-  Comparison values, gradients;
-  for (const unsigned int q : fe_values.quadrature_point_indices())
-    for (const unsigned int i : fe_values.dof_indices())
-      {
-        values.add(Tensor<0, dim>(fe_values.shape_value(i, q)),
-                   Tensor<0, dim>(ah.recv_values.at(rank).at(face)[i][q]));
-        gradients.add(fe_values.shape_grad(i, q),
-                      ah.recv_gradients.at(rank).at(face)[i][q]);
-      }
-  values.check();
-  gradients.check();
-
-  AssertThrow(fe_values.get_quadrature_points() ==
-                  ah.recv_qpoints.at(rank).at(face) &&
-                fe_values.get_JxW_values() == ah.recv_jxws.at(rank).at(face) &&
-                fe_values.get_normal_vectors() ==
-                  ah.recv_normals.at(rank).at(face),
+  const std::vector<Point<dim>>        &recv_points =
+    ah.recv_qpoints.at(rank).at(face);
+  AssertThrow(fe_values.n_quadrature_points() == recv_points.size(),
               ExcInternalError());
+
+  Comparison values, gradients, points, JxWs, normals;
+  for (const unsigned int q : fe_values.quadrature_point_indices())
+    {
+      const Point<dim> &point = fe_values.quadrature_point(q);
+      const auto        same_point =
+        std::min_element(recv_points.begin(),
+                         recv_points.end(),
+                         [&](const Point<dim> &a, const Point<dim> &b) {
+                           return a.distance(point) < b.distance(point);
+                         });
+      const unsigned int r = same_point - recv_points.begin();
+
+      for (const unsigned int i : fe_values.dof_indices())
+        {
+          values.add(Tensor<0, dim>(fe_values.shape_value(i, q)),
+                     Tensor<0, dim>(ah.recv_values.at(rank).at(face)[i][r]));
+          gradients.add(fe_values.shape_grad(i, q),
+                        ah.recv_gradients.at(rank).at(face)[i][r]);
+        }
+      points.add(point, recv_points[r]);
+      JxWs.add(Tensor<0, dim>(fe_values.JxW(q)),
+               Tensor<0, dim>(ah.recv_jxws.at(rank).at(face)[r]));
+      normals.add(fe_values.normal_vector(q),
+                  ah.recv_normals.at(rank).at(face)[r]);
+    }
+
+  for (const auto &quantity : {values, gradients, points, JxWs, normals})
+    quantity.check();
 }
 
 
@@ -195,15 +211,17 @@ test(Triangulation<dim>       &tria,
   ah.distribute_agglomerated_dofs(fe);
   ah.initialize_fe_values(quadrature, cell_flags, face_quadrature, face_flags);
 
-  FEPolytopeValues<dim> fe_values(fe, cell_flags);
-  FEPolytopeValues<dim> fe_face_values(fe, face_flags);
-  FEPolytopeValues<dim> fe_face_values_neighbor(fe, face_flags);
+  FEPolytopeValues<dim> fe_values(ah.get_mapping(), fe, quadrature, cell_flags);
+  FEPolytopeInterfaceValues<dim> fe_interface_values(ah.get_mapping(),
+                                                     fe,
+                                                     face_quadrature,
+                                                     face_flags);
 
   unsigned int n_ghosted_interfaces = 0;
   for (const auto &polytope : ah.polytope_iterators())
     if (polytope->is_locally_owned())
       {
-        ah.reinit_values(polytope, fe_values);
+        fe_values.reinit(polytope);
         compare(fe_values, ah.reinit(polytope));
 
         double volume = 0.;
@@ -213,41 +231,29 @@ test(Triangulation<dim>       &tria,
 
         for (unsigned int f = 0; f < polytope->n_faces(); ++f)
           {
-            ah.reinit_face_values(polytope, f, fe_face_values);
-            compare(fe_face_values, ah.reinit(polytope, f));
+            fe_interface_values.reinit(polytope, f);
+            compare(fe_interface_values.get_fe_face_values(0),
+                    ah.reinit(polytope, f));
 
-            const bool   at_boundary = polytope->at_boundary(f);
-            const auto   neighbor    = polytope->neighbor(f);
-            const CellId other_id =
-              at_boundary ? polytope->id() : neighbor->id();
             double area = 0.;
-            for (const auto &[cell, face_no] :
-                 ah.get_interface().at({polytope->id(), other_id}))
+            for (const auto &[cell, face_no] : polytope->background_faces(f))
               area += cell->face(face_no)->measure();
-            check_measure(fe_face_values, area);
+            check_measure(fe_interface_values.get_fe_face_values(0), area);
 
-            // Visit each interface once. If it is ghosted, both processes do.
-            if (at_boundary || (neighbor->is_locally_owned() &&
-                                neighbor->id() < polytope->id()))
+            if (polytope->at_boundary(f))
               continue;
 
+            const auto         neighbor = polytope->neighbor(f);
             const unsigned int face_of_neighbor =
               polytope->neighbor_of_agglomerated_neighbor(f);
-            ah.reinit_interface_values(polytope,
-                                       neighbor,
-                                       f,
-                                       face_of_neighbor,
-                                       fe_face_values,
-                                       fe_face_values_neighbor);
-            const auto expected =
-              ah.reinit_interface(polytope, neighbor, f, face_of_neighbor);
-
-            compare(fe_face_values, expected.first);
             if (neighbor->is_locally_owned())
-              compare(fe_face_values_neighbor, expected.second);
+              compare(
+                fe_interface_values.get_fe_face_values(1),
+                ah.reinit_interface(polytope, neighbor, f, face_of_neighbor)
+                  .second);
             else
               {
-                compare_ghosted(fe_face_values_neighbor,
+                compare_ghosted(fe_interface_values.get_fe_face_values(1),
                                 ah,
                                 neighbor,
                                 face_of_neighbor);
