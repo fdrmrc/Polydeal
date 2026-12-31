@@ -322,7 +322,7 @@ TestIterator<dim>::test3()
             {
               std::cout << "Face index: " << ++face_index << std::endl;
               for (unsigned int vertex_index :
-                   GeometryInfo<dim - 1>::vertex_indices())
+                   face->reference_cell().vertex_indices())
                 std::cout << face->vertex(vertex_index) << std::endl;
             }
           std::cout << std::endl;

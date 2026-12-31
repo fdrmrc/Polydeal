@@ -24,9 +24,31 @@ ELSE()
   MESSAGE(STATUS "deal.II version ${deal.II_VERSION} meets the minimum requirement (>= 9.7.0)")
 ENDIF()
 
+# Check before deal.II resets an unsupported build type to its default.
+IF(CMAKE_BUILD_TYPE STREQUAL "DebugRelease" AND NOT DEAL_II_BUILD_TYPE STREQUAL "DebugRelease")
+  MESSAGE(FATAL_ERROR
+    "CMAKE_BUILD_TYPE=DebugRelease requires both Debug and Release libraries. "
+    "This deal.II installation provides only ${DEAL_II_BUILD_TYPE}. "
+    "Use -DCMAKE_BUILD_TYPE=${DEAL_II_BUILD_TYPE} or point DEAL_II_DIR to a DebugRelease build."
+  )
+ENDIF()
+
 DEAL_II_INITIALIZE_CACHED_VARIABLES()
 PROJECT(polydeal)
-ADD_COMPILE_DEFINITIONS($<$<CONFIG:Debug>:AGGLO_DEBUG>)
+
+IF(DEAL_II_BUILD_TYPE STREQUAL "DebugRelease")
+  SET_PROPERTY(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS Debug Release DebugRelease)
+  SET_PROPERTY(CACHE CMAKE_BUILD_TYPE PROPERTY HELPSTRING "Choose Debug, Release, or DebugRelease")
+ENDIF()
+
+# DEAL_II_SETUP_TARGET needs an explicit DEBUG or RELEASE for each target.
+IF(CMAKE_BUILD_TYPE STREQUAL "DebugRelease")
+  SET(POLYDEAL_BUILD_TYPES DEBUG RELEASE)
+ELSE()
+  STRING(TOUPPER "${CMAKE_BUILD_TYPE}" POLYDEAL_BUILD_TYPES)
+ENDIF()
+SET(POLYDEAL_SUFFIX_DEBUG ".g")
+SET(POLYDEAL_SUFFIX_RELEASE "")
 
 # Trilinos, METIS, and p4est are required
 IF(NOT DEAL_II_WITH_TRILINOS OR NOT DEAL_II_WITH_METIS OR NOT DEAL_II_WITH_P4EST)
