@@ -107,9 +107,9 @@ test(const Triangulation<dim> &tria, const FiniteElement<dim> &fe)
                                        face_quadrature,
                                        flags);
   FEInterfaceValues<dim>         expected_fe_iv(ah.get_mapping(),
-                                        fe,
-                                        face_quadrature,
-                                        flags);
+                                                fe,
+                                                face_quadrature,
+                                                flags);
 
   LinearAlgebra::distributed::Vector<double> solution(
     ah.agglo_dh.locally_owned_dofs(),
