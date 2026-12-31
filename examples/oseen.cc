@@ -10,6 +10,7 @@
 #include <deal.II/dofs/dof_tools.h>
 
 #include <deal.II/fe/component_mask.h>
+#include <deal.II/fe/fe_dgp.h>
 #include <deal.II/fe/fe_dgq.h>
 #include <deal.II/fe/fe_interface_values.h>
 #include <deal.II/fe/fe_nothing.h>
@@ -38,7 +39,6 @@
 #include <deal.II/numerics/vector_tools.h>
 
 #include <agglomeration_handler.h>
-#include <fe_agglodgp.h>
 #include <poly_utils.h>
 
 #include <algorithm>
@@ -472,10 +472,10 @@ namespace OseenNamespace
     , triangulation(Triangulation<dim>::maximum_smoothing)
     , mapping()
   {
-    FESystem<dim> Oseen_fe1(FE_AggloDGP<dim>(degree_velocities_left) ^ dim,
-                            FE_AggloDGP<dim>(degree_pressure_left));
-    FESystem<dim> Oseen_fe2(FE_AggloDGP<dim>(degree_velocities_right) ^ dim,
-                            FE_AggloDGP<dim>(degree_pressure_right));
+    FESystem<dim> Oseen_fe1(FE_DGP<dim>(degree_velocities_left) ^ dim,
+                            FE_DGP<dim>(degree_pressure_left));
+    FESystem<dim> Oseen_fe2(FE_DGP<dim>(degree_velocities_right) ^ dim,
+                            FE_DGP<dim>(degree_pressure_right));
     fe_collection.push_back(Oseen_fe1);
     fe_collection.push_back(Oseen_fe2);
 

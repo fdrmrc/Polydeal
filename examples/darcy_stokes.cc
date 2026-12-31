@@ -10,6 +10,7 @@
 #include <deal.II/dofs/dof_tools.h>
 
 #include <deal.II/fe/component_mask.h>
+#include <deal.II/fe/fe_dgp.h>
 #include <deal.II/fe/fe_dgq.h>
 #include <deal.II/fe/fe_interface_values.h>
 #include <deal.II/fe/fe_nothing.h>
@@ -38,7 +39,6 @@
 #include <deal.II/numerics/vector_tools.h>
 
 #include <agglomeration_handler.h>
-#include <fe_agglodgp.h>
 #include <poly_utils.h>
 
 #include <algorithm>
@@ -599,12 +599,12 @@ namespace StokesDarcyNamespace
     , triangulation(Triangulation<dim>::maximum_smoothing)
     , mapping()
   {
-    FESystem<dim> stokes_fe(FE_AggloDGP<dim>(degree_velocities) ^ dim,
-                            FE_AggloDGP<dim>(degree_pressure_S),
+    FESystem<dim> stokes_fe(FE_DGP<dim>(degree_velocities) ^ dim,
+                            FE_DGP<dim>(degree_pressure_S),
                             FE_Nothing<dim>());
     FESystem<dim> darcy_fe(FE_Nothing<dim>() ^ dim,
                            FE_Nothing<dim>(),
-                           FE_AggloDGP<dim>(degree_pressure_D));
+                           FE_DGP<dim>(degree_pressure_D));
     fe_collection.push_back(stokes_fe);
     fe_collection.push_back(darcy_fe);
 
