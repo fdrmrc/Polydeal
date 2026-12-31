@@ -41,6 +41,8 @@
 #include <deal.II/numerics/vector_tools_interpolate.h>
 
 #include <agglomeration_handler.h>
+#include <fe_polytope_interface_values.h>
+#include <fe_polytope_values.h>
 #include <poly_utils.h>
 
 using namespace dealii;
@@ -65,149 +67,6 @@ struct AgglomerationData
   PartitionerType partitioning_strategy;
   unsigned int    agglomeration_parameter;
 };
-
-
-/**
- * Utility to compute jump terms when the interface is locally owned, i.e. both
- * elements are locally owned.
- */
-template <int dim>
-void
-assemble_local_jumps_and_averages(FullMatrix<double>      &M11,
-                                  FullMatrix<double>      &M12,
-                                  FullMatrix<double>      &M21,
-                                  FullMatrix<double>      &M22,
-                                  const FEValuesBase<dim> &fe_faces0,
-                                  const FEValuesBase<dim> &fe_faces1,
-                                  const double             penalty_constant,
-                                  const double             h_f)
-{
-  const std::vector<Tensor<1, dim>> &normals = fe_faces0.get_normal_vectors();
-  const unsigned int                 dofs_per_cell =
-    M11.m(); // size of local matrices equals the #DoFs
-
-  for (unsigned int q_index : fe_faces0.quadrature_point_indices())
-    {
-      const Tensor<1, dim> &normal = normals[q_index];
-      for (unsigned int i = 0; i < dofs_per_cell; ++i)
-        {
-          for (unsigned int j = 0; j < dofs_per_cell; ++j)
-            {
-              M11(i, j) +=
-                (-0.5 * fe_faces0.shape_grad(i, q_index) * normal *
-                   fe_faces0.shape_value(j, q_index) -
-                 0.5 * fe_faces0.shape_grad(j, q_index) * normal *
-                   fe_faces0.shape_value(i, q_index) +
-                 (penalty_constant / h_f) * fe_faces0.shape_value(i, q_index) *
-                   fe_faces0.shape_value(j, q_index)) *
-                fe_faces0.JxW(q_index);
-
-              M12(i, j) +=
-                (0.5 * fe_faces0.shape_grad(i, q_index) * normal *
-                   fe_faces1.shape_value(j, q_index) -
-                 0.5 * fe_faces1.shape_grad(j, q_index) * normal *
-                   fe_faces0.shape_value(i, q_index) -
-                 (penalty_constant / h_f) * fe_faces0.shape_value(i, q_index) *
-                   fe_faces1.shape_value(j, q_index)) *
-                fe_faces1.JxW(q_index);
-
-
-              M21(i, j) +=
-                (-0.5 * fe_faces1.shape_grad(i, q_index) * normal *
-                   fe_faces0.shape_value(j, q_index) +
-                 0.5 * fe_faces0.shape_grad(j, q_index) * normal *
-                   fe_faces1.shape_value(i, q_index) -
-                 (penalty_constant / h_f) * fe_faces1.shape_value(i, q_index) *
-                   fe_faces0.shape_value(j, q_index)) *
-                fe_faces1.JxW(q_index);
-
-
-              M22(i, j) +=
-                (0.5 * fe_faces1.shape_grad(i, q_index) * normal *
-                   fe_faces1.shape_value(j, q_index) +
-                 0.5 * fe_faces1.shape_grad(j, q_index) * normal *
-                   fe_faces1.shape_value(i, q_index) +
-                 (penalty_constant / h_f) * fe_faces1.shape_value(i, q_index) *
-                   fe_faces1.shape_value(j, q_index)) *
-                fe_faces1.JxW(q_index);
-            }
-        }
-    }
-}
-
-
-
-/**
- * Same as above, but for a ghosted neighbor.
- */
-template <int dim>
-void
-assemble_local_jumps_and_averages_ghost(
-  FullMatrix<double>                             &M11,
-  FullMatrix<double>                             &M12,
-  FullMatrix<double>                             &M21,
-  FullMatrix<double>                             &M22,
-  const FEValuesBase<dim>                        &fe_faces0,
-  const std::vector<std::vector<double>>         &recv_values,
-  const std::vector<std::vector<Tensor<1, dim>>> &recv_gradients,
-  const std::vector<double>                      &recv_jxws,
-  const double                                    penalty_constant,
-  const double                                    h_f)
-{
-  Assert(
-    (recv_values.size() > 0 && recv_gradients.size() && recv_jxws.size()),
-    ExcMessage(
-      "Not possible to assemble jumps and averages at a ghosted interface."));
-  const unsigned int dofs_per_cell = M11.m();
-
-  const std::vector<Tensor<1, dim>> &normals = fe_faces0.get_normal_vectors();
-  for (unsigned int q_index : fe_faces0.quadrature_point_indices())
-    {
-      const Tensor<1, dim> &normal = normals[q_index];
-      for (unsigned int i = 0; i < dofs_per_cell; ++i)
-        {
-          for (unsigned int j = 0; j < dofs_per_cell; ++j)
-            {
-              M11(i, j) +=
-                (-0.5 * fe_faces0.shape_grad(i, q_index) * normal *
-                   fe_faces0.shape_value(j, q_index) -
-                 0.5 * fe_faces0.shape_grad(j, q_index) * normal *
-                   fe_faces0.shape_value(i, q_index) +
-                 (penalty_constant / h_f) * fe_faces0.shape_value(i, q_index) *
-                   fe_faces0.shape_value(j, q_index)) *
-                fe_faces0.JxW(q_index);
-
-              M12(i, j) +=
-                (0.5 * fe_faces0.shape_grad(i, q_index) * normal *
-                   recv_values[j][q_index] -
-                 0.5 * recv_gradients[j][q_index] * normal *
-                   fe_faces0.shape_value(i, q_index) -
-                 (penalty_constant / h_f) * fe_faces0.shape_value(i, q_index) *
-                   recv_values[j][q_index]) *
-                recv_jxws[q_index];
-
-
-              M21(i, j) += (-0.5 * recv_gradients[i][q_index] * normal *
-                              fe_faces0.shape_value(j, q_index) +
-                            0.5 * fe_faces0.shape_grad(j, q_index) * normal *
-                              recv_values[i][q_index] -
-                            (penalty_constant / h_f) * recv_values[i][q_index] *
-                              fe_faces0.shape_value(j, q_index)) *
-                           recv_jxws[q_index];
-
-
-              M22(i, j) += (0.5 * recv_gradients[i][q_index] * normal *
-                              recv_values[j][q_index] +
-                            0.5 * recv_gradients[j][q_index] * normal *
-                              recv_values[i][q_index] +
-                            (penalty_constant / h_f) * recv_values[i][q_index] *
-                              recv_values[j][q_index]) *
-                           recv_jxws[q_index];
-            }
-        }
-    }
-}
-
 
 
 template <int dim>
@@ -498,14 +357,6 @@ DiffusionReactionProblem<dim>::assemble_system()
 
   ah->distribute_agglomerated_dofs(fe_dg);
 
-  const unsigned int quadrature_degree      = fe_dg.get_degree() + 1;
-  const unsigned int face_quadrature_degree = fe_dg.get_degree() + 1;
-  ah->initialize_fe_values(QGauss<dim>(quadrature_degree),
-                           update_values | update_gradients |
-                             update_JxW_values | update_quadrature_points,
-                           QGauss<dim - 1>(face_quadrature_degree),
-                           update_JxW_values);
-
   TrilinosWrappers::SparsityPattern dsp;
   ah->create_agglomeration_sparsity_pattern(dsp);
   system_matrix.reinit(dsp);
@@ -519,236 +370,132 @@ DiffusionReactionProblem<dim>::assemble_system()
     std::make_unique<const RightHandSide<dim>>(reaction_coefficient);
 
 
+  const QGauss<dim>              quadrature(fe_dg.degree + 1);
+  const QGauss<dim - 1>          face_quadrature(fe_dg.degree + 1);
+  FEPolytopeValues<dim>          fe_values(ah->get_mapping(),
+                                           fe_dg,
+                                           quadrature,
+                                           update_values | update_gradients |
+                                             update_quadrature_points |
+                                             update_JxW_values);
+  FEPolytopeInterfaceValues<dim> fe_iv(ah->get_mapping(),
+                                       fe_dg,
+                                       face_quadrature,
+                                       update_values | update_gradients |
+                                         update_quadrature_points |
+                                         update_normal_vectors |
+                                         update_JxW_values);
+
   const unsigned int dofs_per_cell = fe_dg.n_dofs_per_cell();
 
   FullMatrix<double> cell_matrix(dofs_per_cell, dofs_per_cell);
   Vector<double>     cell_rhs(dofs_per_cell);
 
-  FullMatrix<double> M11(dofs_per_cell, dofs_per_cell);
-  FullMatrix<double> M12(dofs_per_cell, dofs_per_cell);
-  FullMatrix<double> M21(dofs_per_cell, dofs_per_cell);
-  FullMatrix<double> M22(dofs_per_cell, dofs_per_cell);
+  // A face has the degrees of freedom of one or two polytopes. These objects
+  // get their size below.
+  FullMatrix<double> face_matrix;
+  Vector<double>     face_rhs;
 
   std::vector<types::global_dof_index> local_dof_indices(dofs_per_cell);
-  std::vector<types::global_dof_index> local_dof_indices_neighbor(
-    dofs_per_cell);
 
   double start_assembly, stop_assembly;
   start_assembly = MPI_Wtime();
-  auto polytope  = ah->begin();
-  for (; polytope != ah->end(); ++polytope)
+  for (const auto &polytope : ah->polytope_iterators())
     {
       if (polytope->is_locally_owned())
         {
           cell_matrix = 0.;
           cell_rhs    = 0.;
+          fe_values.reinit(polytope);
 
-          const auto &agglo_values = ah->reinit(polytope);
-
-          const auto         &q_points  = agglo_values.get_quadrature_points();
+          const auto         &q_points  = fe_values.get_quadrature_points();
           const unsigned int  n_qpoints = q_points.size();
           FullMatrix<double>  partial_matrix(dofs_per_cell, n_qpoints * dim);
           std::vector<double> rhs(n_qpoints);
           rhs_function->value_list(q_points, rhs);
 
-
-
-          for (unsigned int q_index : agglo_values.quadrature_point_indices())
+          for (const unsigned int q_index :
+               fe_values.quadrature_point_indices())
             {
-              const double sqrtjxw = std::sqrt(agglo_values.JxW(q_index));
-              for (unsigned int i = 0; i < dofs_per_cell; ++i)
+              const double sqrtjxw = std::sqrt(fe_values.JxW(q_index));
+              for (const unsigned int i : fe_values.dof_indices())
                 {
-                  const auto &grad = agglo_values.shape_grad(i, q_index);
+                  const auto &grad = fe_values.shape_grad(i, q_index);
                   for (unsigned int d = 0; d < dim; ++d)
                     {
                       partial_matrix(i, q_index * dim + d) = sqrtjxw * grad[d];
                     }
-                  cell_rhs(i) += agglo_values.shape_value(i, q_index) *
-                                 rhs[q_index] * agglo_values.JxW(q_index);
+                  cell_rhs(i) += fe_values.shape_value(i, q_index) *
+                                 rhs[q_index] * fe_values.JxW(q_index);
                 }
             }
-
-          // get volumetric DoFs
-          polytope->get_dof_indices(local_dof_indices);
-
           partial_matrix.mTmult(cell_matrix, partial_matrix);
 
-          // Assemble face terms
-          unsigned int n_faces = polytope->n_faces();
-
-          const double h_f = polytope->diameter();
-          for (unsigned int f = 0; f < n_faces; ++f)
-            {
-              if (polytope->at_boundary(f))
-                {
-                  // Get normal vectors seen from each agglomeration.
-                  const auto &fe_face = ah->reinit(polytope, f);
-                  const auto &normals = fe_face.get_normal_vectors();
-
-                  const auto &face_q_points = fe_face.get_quadrature_points();
-
-                  std::vector<double> analytical_solution_values(
-                    face_q_points.size());
-                  analytical_solution.value_list(face_q_points,
-                                                 analytical_solution_values,
-                                                 1);
-
-                  for (unsigned int q_index :
-                       fe_face.quadrature_point_indices())
-                    {
-                      const Tensor<1, dim> &normal = normals[q_index];
-                      for (unsigned int i = 0; i < dofs_per_cell; ++i)
-                        {
-                          for (unsigned int j = 0; j < dofs_per_cell; ++j)
-                            {
-                              cell_matrix(i, j) +=
-                                (-fe_face.shape_value(i, q_index) *
-                                   fe_face.shape_grad(j, q_index) * normal -
-                                 fe_face.shape_grad(i, q_index) * normal *
-                                   fe_face.shape_value(j, q_index) +
-                                 (penalty_constant / h_f) *
-                                   fe_face.shape_value(i, q_index) *
-                                   fe_face.shape_value(j, q_index)) *
-                                fe_face.JxW(q_index);
-                            }
-                          cell_rhs(i) +=
-                            ((penalty_constant / h_f) *
-                               analytical_solution_values[q_index] *
-                               fe_face.shape_value(i, q_index) -
-                             fe_face.shape_grad(i, q_index) * normal *
-                               analytical_solution_values[q_index]) *
-                            fe_face.JxW(q_index);
-                        }
-                    }
-                }
-              else
-                {
-                  const auto &neigh_polytope = polytope->neighbor(f);
-                  if (polytope->id() < neigh_polytope->id())
-                    {
-                      unsigned int nofn =
-                        polytope->neighbor_of_agglomerated_neighbor(f);
-
-                      Assert(neigh_polytope->neighbor(nofn)->id() ==
-                               polytope->id(),
-                             ExcMessage("Mismatch."));
-
-                      const auto &fe_faces =
-                        ah->reinit_interface(polytope, neigh_polytope, f, nofn);
-                      const auto &fe_faces0 = fe_faces.first;
-
-                      if (neigh_polytope->is_locally_owned())
-                        {
-                          // use both fevalues
-                          const auto &fe_faces1 = fe_faces.second;
-
-                          M11 = 0.;
-                          M12 = 0.;
-                          M21 = 0.;
-                          M22 = 0.;
-
-                          assemble_local_jumps_and_averages(M11,
-                                                            M12,
-                                                            M21,
-                                                            M22,
-                                                            fe_faces0,
-                                                            fe_faces1,
-                                                            penalty_constant,
-                                                            h_f);
-
-                          // distribute DoFs accordingly
-                          // fluxes
-                          neigh_polytope->get_dof_indices(
-                            local_dof_indices_neighbor);
-
-                          constraints.distribute_local_to_global(
-                            M11, local_dof_indices, system_matrix);
-                          constraints.distribute_local_to_global(
-                            M12,
-                            local_dof_indices,
-                            local_dof_indices_neighbor,
-                            system_matrix);
-                          constraints.distribute_local_to_global(
-                            M21,
-                            local_dof_indices_neighbor,
-                            local_dof_indices,
-                            system_matrix);
-                          constraints.distribute_local_to_global(
-                            M22, local_dof_indices_neighbor, system_matrix);
-                        }
-                      else
-                        {
-                          // neigh polytope is ghosted, so retrieve necessary
-                          // metadata.
-
-                          types::subdomain_id neigh_rank =
-                            neigh_polytope->subdomain_id();
-
-                          const auto &recv_jxws =
-                            ah->recv_jxws.at(neigh_rank)
-                              .at({neigh_polytope->id(), nofn});
-
-                          const auto &recv_values =
-                            ah->recv_values.at(neigh_rank)
-                              .at({neigh_polytope->id(), nofn});
-
-                          const auto &recv_gradients =
-                            ah->recv_gradients.at(neigh_rank)
-                              .at({neigh_polytope->id(), nofn});
-
-                          M11 = 0.;
-                          M12 = 0.;
-                          M21 = 0.;
-                          M22 = 0.;
-
-                          // there's no FEFaceValues on the other side (it's
-                          // ghosted), so we just pass the actual data we have
-                          // recevied from the neighboring ghosted polytope
-                          assemble_local_jumps_and_averages_ghost(
-                            M11,
-                            M12,
-                            M21,
-                            M22,
-                            fe_faces0,
-                            recv_values,
-                            recv_gradients,
-                            recv_jxws,
-                            penalty_constant,
-                            h_f);
-
-
-                          // distribute DoFs accordingly
-                          // fluxes
-                          neigh_polytope->get_dof_indices(
-                            local_dof_indices_neighbor);
-
-                          constraints.distribute_local_to_global(
-                            M11, local_dof_indices, system_matrix);
-                          constraints.distribute_local_to_global(
-                            M12,
-                            local_dof_indices,
-                            local_dof_indices_neighbor,
-                            system_matrix);
-                          constraints.distribute_local_to_global(
-                            M21,
-                            local_dof_indices_neighbor,
-                            local_dof_indices,
-                            system_matrix);
-                          constraints.distribute_local_to_global(
-                            M22, local_dof_indices_neighbor, system_matrix);
-                        } // ghosted polytope case
-
-
-                    } // only once
-                } // internal face
-            } // face loop
-
+          polytope->get_dof_indices(local_dof_indices);
           constraints.distribute_local_to_global(cell_matrix,
                                                  cell_rhs,
                                                  local_dof_indices,
                                                  system_matrix,
                                                  system_rhs);
 
+          // Assemble face terms
+          const double penalty = penalty_constant / polytope->diameter();
+          for (unsigned int f = 0; f < polytope->n_faces(); ++f)
+            {
+              // Visit each interface only once, also if the neighbor belongs to
+              // another process.
+              if (!polytope->at_boundary(f) &&
+                  polytope->neighbor(f)->id() < polytope->id())
+                continue;
+
+              fe_iv.reinit(polytope, f);
+              const unsigned int n_face_dofs = fe_iv.n_current_interface_dofs();
+              face_matrix.reinit(n_face_dofs, n_face_dofs);
+              face_rhs.reinit(n_face_dofs);
+
+              // At the boundary, the jump and the average are the value itself.
+              // The terms are then those of Nitsche's method.
+              for (const unsigned int q_index :
+                   fe_iv.quadrature_point_indices())
+                {
+                  const Tensor<1, dim> &normal = fe_iv.normal_vector(q_index);
+                  for (const unsigned int i : fe_iv.dof_indices())
+                    for (const unsigned int j : fe_iv.dof_indices())
+                      face_matrix(i, j) +=
+                        (-fe_iv.jump_in_shape_values(i, q_index) *
+                           fe_iv.average_of_shape_gradients(j, q_index) *
+                           normal -
+                         fe_iv.average_of_shape_gradients(i, q_index) * normal *
+                           fe_iv.jump_in_shape_values(j, q_index) +
+                         penalty * fe_iv.jump_in_shape_values(i, q_index) *
+                           fe_iv.jump_in_shape_values(j, q_index)) *
+                        fe_iv.JxW(q_index);
+                }
+
+              if (fe_iv.at_boundary())
+                {
+                  std::vector<double> boundary_values(
+                    fe_iv.n_quadrature_points());
+                  analytical_solution.value_list(fe_iv.get_quadrature_points(),
+                                                 boundary_values,
+                                                 0);
+                  for (const unsigned int q_index :
+                       fe_iv.quadrature_point_indices())
+                    for (const unsigned int i : fe_iv.dof_indices())
+                      face_rhs(i) +=
+                        (penalty * fe_iv.jump_in_shape_values(i, q_index) -
+                         fe_iv.average_of_shape_gradients(i, q_index) *
+                           fe_iv.normal_vector(q_index)) *
+                        boundary_values[q_index] * fe_iv.JxW(q_index);
+                }
+
+              constraints.distribute_local_to_global(
+                face_matrix,
+                face_rhs,
+                fe_iv.get_interface_dof_indices(),
+                system_matrix,
+                system_rhs);
+            } // face loop
         } // locally owned polytopes
     }
 

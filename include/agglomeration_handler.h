@@ -1221,7 +1221,7 @@ AgglomerationHandler<dim, spacedim>::end() const
 {
   Assert(n_agglomerations > 0,
          ExcMessage("No agglomeration has been performed."));
-  return {*master_cells_container.end(), this};
+  return {tria->end(), this};
 }
 
 
@@ -1232,7 +1232,7 @@ AgglomerationHandler<dim, spacedim>::end()
 {
   Assert(n_agglomerations > 0,
          ExcMessage("No agglomeration has been performed."));
-  return {*master_cells_container.end(), this};
+  return {tria->end(), this};
 }
 
 

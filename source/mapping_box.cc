@@ -274,10 +274,15 @@ MappingBox<dim, spacedim>::maybe_update_normal_vectors(
   if (data.update_each & update_normal_vectors)
     {
       Assert(face_no < GeometryInfo<dim>::faces_per_cell, ExcInternalError());
-      std::fill(normal_vectors.begin(),
-                normal_vectors.end(),
-                ReferenceCells::get_hypercube<dim>().face_normal_vector(
-                  face_no));
+#if DEAL_II_VERSION_GTE(9, 8, 0)
+      const Tensor<1, dim> normal =
+        ReferenceCells::get_hypercube<dim>().face_normal_vector(face_no);
+#else
+      const Tensor<1, dim> normal =
+        ReferenceCells::get_hypercube<dim>().template face_normal_vector<dim>(
+          face_no);
+#endif
+      std::fill(normal_vectors.begin(), normal_vectors.end(), normal);
     }
 }
 

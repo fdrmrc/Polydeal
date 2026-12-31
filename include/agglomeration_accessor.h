@@ -121,6 +121,16 @@ public:
   get_agglomerate() const;
 
   /**
+   * Return the deal.II faces that build the face @p f of the present polytope,
+   * which must be locally owned. Each of them is given by a cell of the
+   * polytope and the index of the face in this cell.
+   */
+  const std::vector<
+    std::pair<typename Triangulation<dim, spacedim>::active_cell_iterator,
+              unsigned int>> &
+  background_faces(const unsigned int f) const;
+
+  /**
    * Return the BoundingBox which bounds the present polytope. In case the
    * present polytope is not locally owned, it returns the BoundingBox of that
    * ghosted polytope.
@@ -212,7 +222,8 @@ private:
   /**
    * Private constructor for an agglomerate. This is meant to be invoked by
    * the AgglomerationIterator class. It takes as input the master cell of the
-   * agglomerate and a pointer to the handler.
+   * agglomerate and a pointer to the handler. If the cell is past the end, so
+   * is the agglomerate.
    */
   AgglomerationAccessor(
     const typename Triangulation<dim, spacedim>::active_cell_iterator
@@ -494,10 +505,10 @@ inline AgglomerationAccessor<dim, spacedim>::AgglomerationAccessor(
   const AgglomerationHandler<dim, spacedim>                         *ah)
 {
   handler = const_cast<AgglomerationHandler<dim, spacedim> *>(ah);
-  if (&(*handler->master_cells_container.end()) == std::addressof(cell))
+  if (cell.state() == IteratorState::past_the_end)
     {
       present_index        = handler->master_cells_container.size();
-      master_cell          = *handler->master_cells_container.end();
+      master_cell          = cell;
       present_id           = CellId(); // invalid id (TODO)
       present_subdomain_id = numbers::invalid_subdomain_id;
     }
@@ -566,6 +577,24 @@ AgglomerationAccessor<dim, spacedim>::get_agglomerate() const
   auto agglomeration = get_slaves();
   agglomeration.push_back(master_cell);
   return agglomeration;
+}
+
+
+
+template <int dim, int spacedim>
+inline const std::vector<
+  std::pair<typename Triangulation<dim, spacedim>::active_cell_iterator,
+            unsigned int>> &
+AgglomerationAccessor<dim, spacedim>::background_faces(
+  const unsigned int f) const
+{
+  Assert(is_locally_owned(),
+         ExcMessage("The faces of a ghosted polytope are not known."));
+  AssertIndexRange(f, n_faces());
+
+  // The faces at the boundary are stored with the id of the polytope itself.
+  const CellId neighbor_id = at_boundary(f) ? present_id : neighbor(f)->id();
+  return handler->polytope_cache.interface.at({present_id, neighbor_id});
 }
 
 

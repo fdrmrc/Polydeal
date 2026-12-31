@@ -72,6 +72,9 @@
 
 #endif
 
+#include <fe_polytope_interface_values.h>
+#include <fe_polytope_values.h>
+
 #include <memory>
 
 
@@ -1753,6 +1756,77 @@ namespace dealii::PolyUtils
 
 
   /**
+   * Same as above, but evaluate the shape functions with FEPolytopeValues and
+   * the given @p quadrature. The handler does not need
+   * AgglomerationHandler::initialize_fe_values(). The supported norms are
+   * VectorTools::L2_norm and VectorTools::H1_seminorm. All processes get the
+   * errors, in the order of @p norms.
+   */
+  template <int dim, typename Number>
+  void
+  compute_global_error(const AgglomerationHandler<dim> &agglomeration_handler,
+                       const ReadVector<Number>        &solution,
+                       const Function<dim, Number>     &exact_solution,
+                       const Quadrature<dim>           &quadrature,
+                       const std::vector<VectorTools::NormType> &norms,
+                       std::vector<double>                      &global_errors)
+  {
+    FEPolytopeValues<dim> fe_values(agglomeration_handler.get_mapping(),
+                                    agglomeration_handler.get_fe(),
+                                    quadrature,
+                                    update_values | update_gradients |
+                                      update_quadrature_points |
+                                      update_JxW_values);
+
+    std::vector<double> local_errors(norms.size());
+    for (const auto &polytope : agglomeration_handler.polytope_iterators())
+      if (polytope->is_locally_owned())
+        {
+          fe_values.reinit(polytope);
+          const std::vector<Point<dim>> &points =
+            fe_values.get_quadrature_points();
+
+          for (unsigned int n = 0; n < norms.size(); ++n)
+            if (norms[n] == VectorTools::L2_norm)
+              {
+                std::vector<Number> values(points.size());
+                std::vector<Number> exact_values(points.size());
+                fe_values.get_function_values(solution, values);
+                exact_solution.value_list(points, exact_values);
+                for (const unsigned int q :
+                     fe_values.quadrature_point_indices())
+                  local_errors[n] +=
+                    std::pow(values[q] - exact_values[q], 2) * fe_values.JxW(q);
+              }
+            else if (norms[n] == VectorTools::H1_seminorm)
+              {
+                std::vector<Tensor<1, dim, Number>> gradients(points.size());
+                std::vector<Tensor<1, dim, Number>> exact_gradients(
+                  points.size());
+                fe_values.get_function_gradients(solution, gradients);
+                exact_solution.gradient_list(points, exact_gradients);
+                for (const unsigned int q :
+                     fe_values.quadrature_point_indices())
+                  local_errors[n] +=
+                    (gradients[q] - exact_gradients[q]).norm_square() *
+                    fe_values.JxW(q);
+              }
+            else
+              AssertThrow(false, ExcMessage("Norm type not supported"));
+        }
+
+    global_errors.resize(norms.size());
+    Utilities::MPI::sum(
+      local_errors,
+      agglomeration_handler.get_triangulation().get_mpi_communicator(),
+      global_errors);
+    for (double &error : global_errors)
+      error = std::sqrt(error);
+  }
+
+
+
+  /**
    * Utility function that builds the multilevel hierarchy from the tree level
    * @p starting_level. This function fills the vector of
    * @p AgglomerationHandlers objects by distributing degrees of freedom on
@@ -1993,6 +2067,7 @@ namespace dealii::PolyUtils
   }
 
 
+
   /**
    * Utility function to assemble the SIPDG Laplace matrix.
    * @note Supported matrix types are Trilinos types and native SparseMatrix
@@ -2191,6 +2266,108 @@ namespace dealii::PolyUtils
                                                    local_dof_indices,
                                                    system_matrix);
           } // locally owned polytopes
+      }
+    system_matrix.compress(VectorOperation::add);
+  }
+
+
+
+  /**
+   * Assemble the same matrix as assemble_dg_matrix(), but evaluate the shape
+   * functions with FEPolytopeValues and FEPolytopeInterfaceValues. The handler
+   * does not need AgglomerationHandler::initialize_fe_values().
+   */
+  template <int dim>
+  void
+  assemble_dg_matrix_with_polytope_values(
+    TrilinosWrappers::SparseMatrix  &system_matrix,
+    const FiniteElement<dim>        &fe_dg,
+    const AgglomerationHandler<dim> &ah,
+    const Quadrature<dim>           &quadrature,
+    const Quadrature<dim - 1>       &face_quadrature)
+  {
+    AffineConstraints<double> constraints;
+    constraints.close();
+    TrilinosWrappers::SparsityPattern dsp;
+    const_cast<AgglomerationHandler<dim> &>(ah)
+      .create_agglomeration_sparsity_pattern(dsp);
+    system_matrix.reinit(dsp);
+
+    FEPolytopeValues<dim> fe_values(ah.get_mapping(),
+                                    fe_dg,
+                                    quadrature,
+                                    update_gradients | update_JxW_values);
+    FEPolytopeInterfaceValues<dim> fe_interface_values(ah.get_mapping(),
+                                                       fe_dg,
+                                                       face_quadrature,
+                                                       update_values |
+                                                         update_gradients |
+                                                         update_JxW_values |
+                                                         update_normal_vectors);
+
+    const double penalty_constant =
+      10 * (fe_dg.degree + dim) * (fe_dg.degree + 1);
+    const unsigned int dofs_per_cell = fe_dg.n_dofs_per_cell();
+    FullMatrix<double> cell_matrix(dofs_per_cell, dofs_per_cell);
+    FullMatrix<double> interface_matrix;
+    std::vector<types::global_dof_index> local_dof_indices(dofs_per_cell);
+    // Jumps of the shape functions and averages of their normal derivatives at
+    // one quadrature point.
+    std::vector<double> jumps(2 * dofs_per_cell);
+    std::vector<double> averages(2 * dofs_per_cell);
+
+    for (const auto &polytope : ah.polytope_iterators())
+      {
+        if (!polytope->is_locally_owned())
+          continue;
+
+        fe_values.reinit(polytope);
+        cell_matrix = 0.;
+        for (const unsigned int q : fe_values.quadrature_point_indices())
+          for (const unsigned int i : fe_values.dof_indices())
+            for (const unsigned int j : fe_values.dof_indices())
+              cell_matrix(i, j) += fe_values.shape_grad(i, q) *
+                                   fe_values.shape_grad(j, q) *
+                                   fe_values.JxW(q);
+        polytope->get_dof_indices(local_dof_indices);
+        constraints.distribute_local_to_global(cell_matrix,
+                                               local_dof_indices,
+                                               system_matrix);
+
+        const double penalty = penalty_constant / polytope->diameter();
+        for (unsigned int f = 0; f < polytope->n_faces(); ++f)
+          {
+            // Visit each interface only once.
+            if (!polytope->at_boundary(f) &&
+                polytope->neighbor(f)->id() < polytope->id())
+              continue;
+
+            fe_interface_values.reinit(polytope, f);
+            interface_matrix.reinit(
+              fe_interface_values.n_current_interface_dofs(),
+              fe_interface_values.n_current_interface_dofs());
+            for (const unsigned int q :
+                 fe_interface_values.quadrature_point_indices())
+              {
+                for (const unsigned int i : fe_interface_values.dof_indices())
+                  {
+                    jumps[i] = fe_interface_values.jump_in_shape_values(i, q);
+                    averages[i] =
+                      fe_interface_values.average_of_shape_gradients(i, q) *
+                      fe_interface_values.normal_vector(q);
+                  }
+                for (const unsigned int i : fe_interface_values.dof_indices())
+                  for (const unsigned int j : fe_interface_values.dof_indices())
+                    interface_matrix(i, j) +=
+                      (penalty * jumps[i] * jumps[j] - averages[i] * jumps[j] -
+                       jumps[i] * averages[j]) *
+                      fe_interface_values.JxW(q);
+              }
+            constraints.distribute_local_to_global(
+              interface_matrix,
+              fe_interface_values.get_interface_dof_indices(),
+              system_matrix);
+          }
       }
     system_matrix.compress(VectorOperation::add);
   }
