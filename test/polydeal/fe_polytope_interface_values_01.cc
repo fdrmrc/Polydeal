@@ -13,8 +13,13 @@
 // If each polytope is a single rectangular cell, its bounding box is the cell
 // itself. All the functions of FEPolytopeInterfaceValues must then return the
 // same as those of FEInterfaceValues, also if the neighbor is ghosted.
+//
+// For polytopes of several cells, test the jump of a finite element function
+// between two processes. It needs a vector with more ghost entries than those
+// of DoFTools::extract_locally_relevant_dofs().
 
 #include <deal.II/base/exceptions.h>
+#include <deal.II/base/index_set.h>
 #include <deal.II/base/mpi.h>
 #include <deal.II/base/point.h>
 #include <deal.II/base/quadrature_lib.h>
@@ -111,6 +116,8 @@ test(const Triangulation<dim> &tria, const FiniteElement<dim> &fe)
                                                 face_quadrature,
                                                 flags);
 
+  // This index set is only large enough because each polytope is a single cell.
+  // See test_jump_of_function() for polytopes of several cells.
   LinearAlgebra::distributed::Vector<double> solution(
     ah.agglo_dh.locally_owned_dofs(),
     DoFTools::extract_locally_relevant_dofs(ah.agglo_dh),
@@ -171,6 +178,23 @@ test(const Triangulation<dim> &tria, const FiniteElement<dim> &fe)
                                             expected_i,
                                             expected_q));
                     }
+
+                  // Each side has its own points, weights and normal vectors.
+                  for (unsigned int side = 0;
+                       side < (fe_iv.at_boundary() ? 1 : 2);
+                       ++side)
+                    {
+                      const auto &fe_face = fe_iv.get_fe_face_values(side);
+                      const auto &expected_fe_face =
+                        expected_fe_iv.get_fe_face_values(side);
+                      compare({fe_face.JxW(q),
+                               fe_face.quadrature_point(q).distance(
+                                 expected_fe_face.quadrature_point(expected_q)),
+                               (fe_face.normal_vector(q) -
+                                expected_fe_face.normal_vector(expected_q))
+                                 .norm()},
+                              {expected_fe_face.JxW(expected_q), 0., 0.});
+                    }
                   ++q;
                 }
             }
@@ -211,6 +235,91 @@ test(const Triangulation<dim> &tria, const FiniteElement<dim> &fe)
 
 
 
+// The jump of a finite element function needs the degrees of freedom of the
+// neighbor. If the neighbor is ghosted, the vector must have them as ghost
+// entries. DoFTools::extract_locally_relevant_dofs() does not always return
+// them: besides the locally owned ones, it only returns those of the ghost
+// cells. But all the degrees of freedom of a polytope belong to one of its
+// cells, the master cell, and this is not a ghost cell if it does not touch a
+// cell of this process. Therefore, add the degrees of freedom of the neighbors
+// to the index set.
+//
+// Otherwise, the program stops in debug mode. In release mode, it crashes, or
+// the jumps are wrong without a message: a Trilinos vector returns zero for a
+// missing entry.
+template <int dim>
+void
+test_jump_of_function(const Triangulation<dim> &tria)
+{
+  // All the cells of a process form one polytope. The first one is the master
+  // cell.
+  std::vector<typename Triangulation<dim>::active_cell_iterator> cells;
+  for (const auto &cell : tria.active_cell_iterators())
+    if (cell->is_locally_owned())
+      cells.push_back(cell);
+  const GridTools::Cache<dim> cached_tria(tria);
+  AgglomerationHandler<dim>   ah(cached_tria);
+  ah.define_agglomerate(cells);
+  const FE_DGQ<dim> fe(1);
+  ah.distribute_agglomerated_dofs(fe);
+
+  const IndexSet locally_relevant_dofs =
+    DoFTools::extract_locally_relevant_dofs(ah.agglo_dh);
+
+  // The remedy: add the degrees of freedom of the neighbors.
+  IndexSet                             interface_dofs = locally_relevant_dofs;
+  std::vector<types::global_dof_index> dof_indices(fe.n_dofs_per_cell());
+  for (const auto &polytope : ah.polytope_iterators())
+    if (polytope->is_locally_owned())
+      for (unsigned int f = 0; f < polytope->n_faces(); ++f)
+        if (!polytope->at_boundary(f))
+          {
+            polytope->neighbor(f)->get_dof_indices(dof_indices);
+            interface_dofs.add_indices(dof_indices.begin(), dof_indices.end());
+          }
+
+  // Check that this mesh shows the problem: without the loop above, at least
+  // one process would not have all the degrees of freedom that it needs.
+  AssertThrow(Utilities::MPI::logical_or(interface_dofs !=
+                                           locally_relevant_dofs,
+                                         MPI_COMM_WORLD) ||
+                Utilities::MPI::n_mpi_processes(MPI_COMM_WORLD) == 1,
+              ExcInternalError());
+
+  // On each polytope, the function is the rank of its process plus one, so its
+  // jumps are the differences of two ranks. It is never zero. Otherwise, a
+  // missing entry that is read as zero could give the right jump.
+  const unsigned int rank = Utilities::MPI::this_mpi_process(MPI_COMM_WORLD);
+  LinearAlgebra::distributed::Vector<double> solution(
+    ah.agglo_dh.locally_owned_dofs(), interface_dofs, MPI_COMM_WORLD);
+  for (const auto i : solution.locally_owned_elements())
+    solution[i] = rank + 1;
+  solution.update_ghost_values();
+
+  FEPolytopeInterfaceValues<dim> fe_iv(ah.get_mapping(),
+                                       fe,
+                                       QGauss<dim - 1>(fe.degree + 1),
+                                       update_values);
+  for (const auto &polytope : ah.polytope_iterators())
+    if (polytope->is_locally_owned())
+      for (unsigned int f = 0; f < polytope->n_faces(); ++f)
+        if (!polytope->at_boundary(f))
+          {
+            fe_iv.reinit(polytope, f);
+            std::vector<double> jumps(fe_iv.n_quadrature_points());
+            fe_iv.get_jump_in_function_values(solution, jumps);
+            const double neighbor_rank = polytope->neighbor(f)->subdomain_id();
+            std::vector<double> expected_jumps(jumps.size(),
+                                               rank - neighbor_rank);
+            compare(jumps, expected_jumps);
+          }
+
+  if (rank == 0)
+    std::cout << fe.get_name() << ", jump of a function: Ok" << std::endl;
+}
+
+
+
 template <int dim>
 void
 test()
@@ -234,6 +343,12 @@ test()
       test(tria, FE_DGQ<dim>(degree));
       test(tria, FE_DGP<dim>(degree));
     }
+
+  // In the refined mesh, the first cell is a master cell in a corner of the
+  // domain. It only touches its siblings, which p4est keeps on the same
+  // process. So it is not a ghost cell of any other process.
+  tria.refine_global();
+  test_jump_of_function(tria);
 }
 
 

@@ -11,10 +11,10 @@
 // -----------------------------------------------------------------------------
 
 // Compare FEPolytopeValues and FEPolytopeInterfaceValues with the functions
-// reinit() and reinit_interface() of AgglomerationHandler, on all the
-// polytopes, faces and interfaces of balls agglomerated with METIS and with an
-// R-tree. The weights must also add up to the volume of each polytope and to
-// the area of each face.
+// reinit() and reinit_interface() of AgglomerationHandler, on all the locally
+// owned polytopes, their faces and the interfaces between them. The domains are
+// balls agglomerated with METIS and with an R-tree. The weights must also add
+// up to the volume of each polytope and to the area of each face.
 
 #include <deal.II/base/bounding_box.h>
 #include <deal.II/base/exceptions.h>
@@ -108,54 +108,6 @@ compare(const FEPolytopeValues<dim> &fe_values,
 
 
 
-// The neighbor of a ghosted interface has no FEValues object. Compare with what
-// its process has sent. There, the quadrature points can have another order.
-template <int dim>
-void
-compare_ghosted(const FEPolytopeValues<dim>      &fe_values,
-                const AgglomerationHandler<dim>  &ah,
-                const AgglomerationIterator<dim> &neighbor,
-                const unsigned int                face_of_neighbor)
-{
-  const types::subdomain_id             rank = neighbor->subdomain_id();
-  const std::pair<CellId, unsigned int> face(neighbor->id(), face_of_neighbor);
-  const std::vector<Point<dim>>        &recv_points =
-    ah.recv_qpoints.at(rank).at(face);
-  AssertThrow(fe_values.n_quadrature_points() == recv_points.size(),
-              ExcInternalError());
-
-  Comparison values, gradients, points, JxWs, normals;
-  for (const unsigned int q : fe_values.quadrature_point_indices())
-    {
-      const Point<dim> &point = fe_values.quadrature_point(q);
-      const auto        same_point =
-        std::min_element(recv_points.begin(),
-                         recv_points.end(),
-                         [&](const Point<dim> &a, const Point<dim> &b) {
-                           return a.distance(point) < b.distance(point);
-                         });
-      const unsigned int r = same_point - recv_points.begin();
-
-      for (const unsigned int i : fe_values.dof_indices())
-        {
-          values.add(Tensor<0, dim>(fe_values.shape_value(i, q)),
-                     Tensor<0, dim>(ah.recv_values.at(rank).at(face)[i][r]));
-          gradients.add(fe_values.shape_grad(i, q),
-                        ah.recv_gradients.at(rank).at(face)[i][r]);
-        }
-      points.add(point, recv_points[r]);
-      JxWs.add(Tensor<0, dim>(fe_values.JxW(q)),
-               Tensor<0, dim>(ah.recv_jxws.at(rank).at(face)[r]));
-      normals.add(fe_values.normal_vector(q),
-                  ah.recv_normals.at(rank).at(face)[r]);
-    }
-
-  for (const auto &quantity : {values, gradients, points, JxWs, normals})
-    quantity.check();
-}
-
-
-
 template <int dim>
 void
 check_measure(const FEPolytopeValues<dim> &fe_values, const double measure)
@@ -217,7 +169,6 @@ test(Triangulation<dim>       &tria,
                                                      face_quadrature,
                                                      face_flags);
 
-  unsigned int n_ghosted_interfaces = 0;
   for (const auto &polytope : ah.polytope_iterators())
     if (polytope->is_locally_owned())
       {
@@ -251,22 +202,10 @@ test(Triangulation<dim>       &tria,
                 fe_interface_values.get_fe_face_values(1),
                 ah.reinit_interface(polytope, neighbor, f, face_of_neighbor)
                   .second);
-            else
-              {
-                compare_ghosted(fe_interface_values.get_fe_face_values(1),
-                                ah,
-                                neighbor,
-                                face_of_neighbor);
-                ++n_ghosted_interfaces;
-              }
           }
       }
 
-  const MPI_Comm communicator = tria.get_mpi_communicator();
-  AssertThrow(Utilities::MPI::n_mpi_processes(communicator) == 1 ||
-                Utilities::MPI::min(n_ghosted_interfaces, communicator) > 0,
-              ExcInternalError());
-  if (Utilities::MPI::this_mpi_process(communicator) == 0)
+  if (Utilities::MPI::this_mpi_process(tria.get_mpi_communicator()) == 0)
     std::cout << fe.get_name() << (use_metis ? ", METIS" : ", R-tree") << ": Ok"
               << std::endl;
 }

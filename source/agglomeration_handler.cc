@@ -236,11 +236,6 @@ AgglomerationHandler<dim, spacedim>::initialize_fe_values(
     agglomeration_face_quad,
     update_quadrature_points | update_JxW_values |
       update_normal_vectors); // only for quadrature
-
-  // in case the tria is distributed, exchange the values on the interfaces with
-  // neighboring ranks
-  if (dynamic_cast<const parallel::TriangulationBase<dim, spacedim> *>(&*tria))
-    exchange_interface_values();
 }
 
 template <int dim, int spacedim>
@@ -274,11 +269,6 @@ AgglomerationHandler<dim, spacedim>::initialize_fe_values(
     agglomeration_face_quad_collection,
     update_quadrature_points | update_JxW_values |
       update_normal_vectors); // only for quadrature
-
-  // in case the tria is distributed, exchange the values on the interfaces with
-  // neighboring ranks
-  if (dynamic_cast<const parallel::TriangulationBase<dim, spacedim> *>(&*tria))
-    exchange_interface_values();
 }
 
 
@@ -540,105 +530,6 @@ AgglomerationHandler<dim, spacedim>::setup_connectivity_of_agglomeration()
 
 
 template <int dim, int spacedim>
-void
-AgglomerationHandler<dim, spacedim>::exchange_interface_values()
-{
-  const unsigned int dofs_per_cell = fe->dofs_per_cell;
-  for (const auto &polytope : polytope_iterators())
-    {
-      if (polytope->is_locally_owned())
-        {
-          const unsigned int n_faces = polytope->n_faces();
-          for (unsigned int f = 0; f < n_faces; ++f)
-            {
-              if (!polytope->at_boundary(f))
-                {
-                  const auto &neigh_polytope = polytope->neighbor(f);
-                  if (!neigh_polytope->is_locally_owned())
-                    {
-                      // Neighboring polytope is ghosted.
-
-                      // Compute shape functions at the interface
-                      const auto &current_fe = reinit(polytope, f);
-
-                      std::vector<Point<spacedim>> qpoints_to_send =
-                        current_fe.get_quadrature_points();
-
-                      const std::vector<double> &jxws_to_send =
-                        current_fe.get_JxW_values();
-
-                      const std::vector<Tensor<1, spacedim>> &normals_to_send =
-                        current_fe.get_normal_vectors();
-
-
-                      const types::subdomain_id neigh_rank =
-                        neigh_polytope->subdomain_id();
-
-                      std::pair<CellId, unsigned int> cell_and_face{
-                        polytope->id(), f};
-                      // Prepare data to send
-                      local_qpoints[neigh_rank].emplace(cell_and_face,
-                                                        qpoints_to_send);
-
-                      local_jxws[neigh_rank].emplace(cell_and_face,
-                                                     jxws_to_send);
-
-                      local_normals[neigh_rank].emplace(cell_and_face,
-                                                        normals_to_send);
-
-
-                      const unsigned int n_qpoints = qpoints_to_send.size();
-
-                      // TODO: check `agglomeration_flags` before computing
-                      // values and gradients.
-                      std::vector<std::vector<double>> values_per_qpoints(
-                        dofs_per_cell);
-
-                      std::vector<std::vector<Tensor<1, spacedim>>>
-                        gradients_per_qpoints(dofs_per_cell);
-
-                      for (unsigned int i = 0; i < dofs_per_cell; ++i)
-                        {
-                          values_per_qpoints[i].resize(n_qpoints);
-                          gradients_per_qpoints[i].resize(n_qpoints);
-                          for (unsigned int q = 0; q < n_qpoints; ++q)
-                            {
-                              values_per_qpoints[i][q] =
-                                current_fe.shape_value(i, q);
-                              gradients_per_qpoints[i][q] =
-                                current_fe.shape_grad(i, q);
-                            }
-                        }
-
-                      local_values[neigh_rank].emplace(cell_and_face,
-                                                       values_per_qpoints);
-                      local_gradients[neigh_rank].emplace(
-                        cell_and_face, gradients_per_qpoints);
-                    }
-                }
-            }
-        }
-    }
-
-  // Finally, exchange with neighboring ranks
-  recv_qpoints   = Utilities::MPI::some_to_some(communicator, local_qpoints);
-  recv_jxws      = Utilities::MPI::some_to_some(communicator, local_jxws);
-  recv_normals   = Utilities::MPI::some_to_some(communicator, local_normals);
-  recv_values    = Utilities::MPI::some_to_some(communicator, local_values);
-  recv_gradients = Utilities::MPI::some_to_some(communicator, local_gradients);
-
-  // Forget what has been sent, so that this function can be called again with
-  // another quadrature.
-  local_qpoints.clear();
-  local_jxws.clear();
-  local_normals.clear();
-  local_values.clear();
-  local_gradients.clear();
-}
-
-
-
-template <int dim, int spacedim>
 Quadrature<dim>
 AgglomerationHandler<dim, spacedim>::agglomerated_quadrature(
   const typename AgglomerationHandler<dim, spacedim>::AgglomerationContainer
@@ -830,100 +721,24 @@ AgglomerationHandler<dim, spacedim>::reinit_interface(
   const unsigned int                          local_in,
   const unsigned int                          local_neigh) const
 {
-  // If current and neighboring polytopes are both locally owned, then compute
-  // the jump in the classical way without needing information about ghosted
-  // entities.
-  if (polytope_in->is_locally_owned() && neigh_polytope->is_locally_owned())
-    {
-      const auto &cell_in = polytope_in->as_dof_handler_iterator(agglo_dh);
-      const auto &neigh_cell =
-        neigh_polytope->as_dof_handler_iterator(agglo_dh);
+  Assert(polytope_in->is_locally_owned() && neigh_polytope->is_locally_owned(),
+         ExcMessage("Both polytopes must be locally owned. Use "
+                    "FEPolytopeInterfaceValues if the neighbor is ghosted."));
 
-      const auto &fe_in =
-        internal::AgglomerationHandlerImplementation<dim, spacedim>::
-          reinit_master(cell_in, local_in, agglomerated_isv, *this);
-      const auto &fe_out =
-        internal::AgglomerationHandlerImplementation<dim, spacedim>::
-          reinit_master(neigh_cell, local_neigh, agglomerated_isv_neigh, *this);
-      std::pair<const FEValuesBase<dim, spacedim> &,
-                const FEValuesBase<dim, spacedim> &>
-        my_p(fe_in, fe_out);
+  const auto &cell_in    = polytope_in->as_dof_handler_iterator(agglo_dh);
+  const auto &neigh_cell = neigh_polytope->as_dof_handler_iterator(agglo_dh);
 
-      return my_p;
-    }
-  else
-    {
-      Assert((polytope_in->is_locally_owned() &&
-              !neigh_polytope->is_locally_owned()),
-             ExcInternalError());
+  const auto &fe_in =
+    internal::AgglomerationHandlerImplementation<dim, spacedim>::reinit_master(
+      cell_in, local_in, agglomerated_isv, *this);
+  const auto &fe_out =
+    internal::AgglomerationHandlerImplementation<dim, spacedim>::reinit_master(
+      neigh_cell, local_neigh, agglomerated_isv_neigh, *this);
+  std::pair<const FEValuesBase<dim, spacedim> &,
+            const FEValuesBase<dim, spacedim> &>
+    my_p(fe_in, fe_out);
 
-      const auto &cell = polytope_in->as_dof_handler_iterator(agglo_dh);
-      const auto &bbox = bboxes[master2polygon.at(cell->active_cell_index())];
-      // const double bbox_measure = bbox.volume();
-
-      const unsigned int neigh_rank = neigh_polytope->subdomain_id();
-      const CellId      &neigh_id   = neigh_polytope->id();
-
-      // Retrieve qpoints,JxWs, normals sent previously from the neighboring
-      // rank.
-      std::vector<Point<spacedim>> &real_qpoints =
-        recv_qpoints.at(neigh_rank).at({neigh_id, local_neigh});
-
-      const auto &JxWs = recv_jxws.at(neigh_rank).at({neigh_id, local_neigh});
-
-      // This is a copy: the sign is swapped below, and the received normals
-      // must stay as they are for the next call.
-      std::vector<Tensor<1, spacedim>> normals =
-        recv_normals.at(neigh_rank).at({neigh_id, local_neigh});
-
-      // Apply the necessary scalings due to the bbox.
-      std::vector<Point<spacedim>> final_unit_q_points;
-      std::transform(real_qpoints.begin(),
-                     real_qpoints.end(),
-                     std::back_inserter(final_unit_q_points),
-                     [&](const Point<spacedim> &p) {
-                       return bbox.real_to_unit(p);
-                     });
-
-      // std::vector<double>         scale_factors(final_unit_q_points.size());
-      // std::vector<double>         scaled_weights(final_unit_q_points.size());
-      // std::vector<Tensor<1, dim>> scaled_normals(final_unit_q_points.size());
-
-      // Since we received normal vectors from a neighbor, we have to swap
-      // the
-      // // sign of the vector in order to have outward normals.
-      // for (unsigned int q = 0; q < final_unit_q_points.size(); ++q)
-      //   {
-      //     for (unsigned int direction = 0; direction < spacedim; ++direction)
-      //       scaled_normals[q][direction] =
-      //         normals[q][direction] * (bbox.side_length(direction));
-
-      //     scaled_normals[q] *= -1;
-
-      //     scaled_weights[q] =
-      //       (JxWs[q] * scaled_normals[q].norm()) / bbox_measure;
-      //     scaled_normals[q] /= scaled_normals[q].norm();
-      //   }
-      for (unsigned int q = 0; q < final_unit_q_points.size(); ++q)
-        normals[q] *= -1;
-
-
-      NonMatching::ImmersedSurfaceQuadrature<dim, spacedim> surface_quad(
-        final_unit_q_points, JxWs, normals);
-
-      agglomerated_isv =
-        std::make_unique<NonMatching::FEImmersedSurfaceValues<spacedim>>(
-          *box_mapping, *fe, surface_quad, agglomeration_face_flags);
-
-
-      agglomerated_isv->reinit(cell);
-
-      std::pair<const FEValuesBase<dim, spacedim> &,
-                const FEValuesBase<dim, spacedim> &>
-        my_p(*agglomerated_isv, *agglomerated_isv);
-
-      return my_p;
-    }
+  return my_p;
 }
 
 

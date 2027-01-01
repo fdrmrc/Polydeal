@@ -260,10 +260,6 @@ public:
    * Set the degree of the quadrature formula to be used and the proper flags
    * for the FEValues object on the agglomerated cell. As in deal.II, the DoFs
    * must be distributed first, see distribute_agglomerated_dofs().
-   *
-   * @note If the Triangulation is distributed, this function is collective: it
-   * exchanges the shape functions at the quadrature points on the interfaces
-   * with ghosted polytopes.
    */
   void
   initialize_fe_values(
@@ -448,7 +444,8 @@ public:
   /**
    *
    * Return a pair of FEValuesBase object reinited from the two sides of the
-   * agglomeration.
+   * agglomeration. Both polytopes must be locally owned. If the neighbor is
+   * ghosted, use FEPolytopeInterfaceValues.
    */
   std::pair<const FEValuesBase<dim, spacedim> &,
             const FEValuesBase<dim, spacedim> &>
@@ -523,40 +520,6 @@ public:
    */
   void
   setup_ghost_polytopes();
-
-  /**
-   * Evaluate the shape functions on the interfaces with ghosted polytopes, and
-   * exchange them with the neighboring ranks. This is called by
-   * initialize_fe_values().
-   */
-  void
-  exchange_interface_values();
-
-  // TODO: move it to private interface
-  mutable std::map<
-    types::subdomain_id,
-    std::map<std::pair<CellId, unsigned int>, std::vector<Point<spacedim>>>>
-    recv_qpoints;
-
-  mutable std::map<
-    types::subdomain_id,
-    std::map<std::pair<CellId, unsigned int>, std::vector<double>>>
-    recv_jxws;
-
-  mutable std::map<
-    types::subdomain_id,
-    std::map<std::pair<CellId, unsigned int>, std::vector<Tensor<1, spacedim>>>>
-    recv_normals;
-
-  mutable std::map<
-    types::subdomain_id,
-    std::map<std::pair<CellId, unsigned int>, std::vector<std::vector<double>>>>
-    recv_values;
-
-  mutable std::map<types::subdomain_id,
-                   std::map<std::pair<CellId, unsigned int>,
-                            std::vector<std::vector<Tensor<1, spacedim>>>>>
-    recv_gradients;
 
   /**
    * Given the index of a polytopic element, return a DoFHandler iterator
@@ -784,35 +747,6 @@ private:
   mutable std::map<types::subdomain_id,
                    std::map<CellId, std::vector<types::global_dof_index>>>
     recv_ghost_dofs;
-
-  // Exchange qpoints
-  mutable std::map<
-    types::subdomain_id,
-    std::map<std::pair<CellId, unsigned int>, std::vector<Point<spacedim>>>>
-    local_qpoints;
-
-  // Exchange jxws
-  mutable std::map<
-    types::subdomain_id,
-    std::map<std::pair<CellId, unsigned int>, std::vector<double>>>
-    local_jxws;
-
-  // Exchange normals
-  mutable std::map<
-    types::subdomain_id,
-    std::map<std::pair<CellId, unsigned int>, std::vector<Tensor<1, spacedim>>>>
-    local_normals;
-
-  // Exchange values
-  mutable std::map<
-    types::subdomain_id,
-    std::map<std::pair<CellId, unsigned int>, std::vector<std::vector<double>>>>
-    local_values;
-
-  mutable std::map<types::subdomain_id,
-                   std::map<std::pair<CellId, unsigned int>,
-                            std::vector<std::vector<Tensor<1, spacedim>>>>>
-    local_gradients;
 
 
 
