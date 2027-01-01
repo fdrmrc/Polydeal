@@ -1,0 +1,39 @@
+name: Coverage
+
+on:
+  push:
+    branches: [ main, development ]
+  pull_request:
+    branches: [ main, development ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+    - name: Measure coverage of the testsuite
+      env:
+        DOCKER_TARGET: coverage
+      run: |
+         ./scripts/dr.sh '
+           cmake -S . -B build_coverage -GNinja -DCMAKE_BUILD_TYPE=Debug -DPOLYDEAL_COVERAGE=ON
+           cmake --build build_coverage --target compile_test_executables
+           ctest --test-dir build_coverage --no-tests=error --output-on-failure -j "$(nproc)"
+           gcovr --filter include/ --filter source/ --print-summary --xml build_coverage/coverage.xml build_coverage
+         '
+    - name: Upload to Codecov
+      uses: codecov/codecov-action@v7
+      with:
+        token: ${{ secrets.CODECOV_TOKEN }}
+        files: build_coverage/coverage.xml
+        # Upload only this report: the gcov of the runner may not match the
+        # compiler of the container.
+        disable_search: true
+        plugins: noop
+        fail_ci_if_error: true

@@ -1,0 +1,15 @@
+# GCC reports a branch for every call that may throw and every Assert, which
+# tests cannot cover: count lines as covered as soon as they are executed.
+parsers:
+  cobertura:
+    partials_as_hits: true
+
+# Report coverage on pull requests without failing them.
+coverage:
+  status:
+    project:
+      default:
+        informational: true
+    patch:
+      default:
+        informational: true

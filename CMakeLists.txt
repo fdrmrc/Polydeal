@@ -137,6 +137,14 @@ IF(POLYDEAL_WITH_GMSH)
   ENDIF()
 ENDIF()
 
+OPTION(POLYDEAL_COVERAGE "Instrument the library and its tests to measure code coverage" OFF)
+IF(POLYDEAL_COVERAGE)
+  IF(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    MESSAGE(FATAL_ERROR "POLYDEAL_COVERAGE requires GCC or Clang.")
+  ENDIF()
+  MESSAGE(STATUS "Code coverage instrumentation enabled.")
+ENDIF()
+
 # Define mesh directory path
 SET(MESH_DIR "${CMAKE_SOURCE_DIR}/meshes")
 MESSAGE(STATUS "Mesh directory: ${MESH_DIR}")

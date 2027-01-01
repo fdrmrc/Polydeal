@@ -1,6 +1,7 @@
 # polyDEAL (Polytopal Discontinuous Galerkin in deal.II)
 
 [![GitHub CI](https://github.com/fdrmrc/Polydeal/actions/workflows/tests.yml/badge.svg)](https://github.com/fdrmrc/Polydeal/actions/workflows/tests.yml)
+[![codecov](https://codecov.io/gh/fdrmrc/Polydeal/branch/development/graph/badge.svg)](https://codecov.io/gh/fdrmrc/Polydeal)
 [![Indent](https://github.com/fdrmrc/Polydeal/actions/workflows/indentation.yml/badge.svg)](https://github.com/fdrmrc/Polydeal/actions/workflows/indentation.yml)
 [![Doxygen](https://github.com/fdrmrc/Polydeal/actions/workflows/doxygen.yml/badge.svg)](https://github.com/fdrmrc/Polydeal/actions/workflows/doxygen.yml)
 <img align="right" width="150" height="150" src="doc/logo.svg">

@@ -7,7 +7,8 @@ if [ "$#" -ne 1 ]; then
 fi
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-image=$(docker build --quiet --target ci "$root/.devcontainer")
+# Stage of .devcontainer/Dockerfile that provides the image
+image=$(docker build --quiet --target "${DOCKER_TARGET:-ci}" "$root/.devcontainer")
 
 exec docker run --rm --init \
     --user "$(id -u):$(id -g)" \
