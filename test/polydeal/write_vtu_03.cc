@@ -176,7 +176,10 @@ template <int dim>
 void
 LaplaceProblem<dim>::assemble_system()
 {
-  PolyUtils::assemble_dg_matrix(system_matrix, fe, *ah);
+  PolyUtils::assemble_dg_matrix(system_matrix,
+                                *ah,
+                                QGaussSimplex<dim>(fe.degree + 2),
+                                QGaussSimplex<dim - 1>(fe.degree + 2));
 
   // The right hand side has no terms on the boundary, where the solution is
   // zero.

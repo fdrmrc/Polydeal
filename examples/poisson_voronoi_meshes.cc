@@ -119,17 +119,19 @@ template <int dim>
 Results
 solve(AgglomerationHandler<dim> &ah, const std::string &name)
 {
-  const Solution<dim>      exact_solution;
-  const FE_SimplexDGP<dim> fe(fe_degree);
+  const Solution<dim>          exact_solution;
+  const FE_SimplexDGP<dim>     fe(fe_degree);
+  const QGaussSimplex<dim>     quadrature(fe_degree + 2);
+  const QGaussSimplex<dim - 1> face_quadrature(fe_degree + 2);
 
   ah.distribute_agglomerated_dofs(fe);
-  ah.initialize_fe_values(QGaussSimplex<dim>(fe_degree + 2),
+  ah.initialize_fe_values(quadrature,
                           update_values | update_gradients | update_JxW_values |
                             update_quadrature_points,
-                          QGaussSimplex<dim - 1>(fe_degree + 2));
+                          face_quadrature);
 
   TrilinosWrappers::SparseMatrix system_matrix;
-  PolyUtils::assemble_dg_matrix(system_matrix, fe, ah);
+  PolyUtils::assemble_dg_matrix(system_matrix, ah, quadrature, face_quadrature);
 
   // Right hand side with Nitsche's terms for the Dirichlet boundary condition.
   // The penalty must be the one that assemble_dg_matrix() uses.

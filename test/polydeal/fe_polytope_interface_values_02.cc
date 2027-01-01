@@ -14,6 +14,7 @@
 // program uses FEPolytopeValues and FEPolytopeInterfaceValues in the same way
 // as other programs use FEValues and FEInterfaceValues. The exact solution is
 // in the finite element space, so the discrete solution must be the exact one.
+// PolyUtils::assemble_dg_matrix() must give the same matrix.
 
 #include <deal.II/base/exceptions.h>
 #include <deal.II/base/function.h>
@@ -180,6 +181,12 @@ test(Triangulation<dim>        &tria,
       }
   system_matrix.compress(VectorOperation::add);
   system_rhs.compress(VectorOperation::add);
+
+  TrilinosWrappers::SparseMatrix matrix;
+  PolyUtils::assemble_dg_matrix(matrix, ah, quadrature, face_quadrature);
+  matrix.add(-1., system_matrix);
+  AssertThrow(matrix.frobenius_norm() < 1e-12 * system_matrix.frobenius_norm(),
+              ExcMessage("The matrices are different."));
 
   TrilinosWrappers::MPI::Vector  solution(owned_dofs, MPI_COMM_WORLD);
   SolverControl                  solver_control(1, 1e-10);
