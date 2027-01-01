@@ -13,3 +13,6 @@ coverage:
     patch:
       default:
         informational: true
+
+# No comments by codecov-commenter on pull requests.
+comment: false
