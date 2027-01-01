@@ -21,6 +21,13 @@ FOREACH(_build_type IN LISTS POLYDEAL_BUILD_TYPES)
     SET_TARGET_PROPERTIES(${_lib} PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE)
   ENDIF()
 
+  # Most of the library is in headers, so whatever includes them must be
+  # instrumented, too. Atomic updates keep the counters valid with threads.
+  IF(POLYDEAL_COVERAGE)
+    TARGET_COMPILE_OPTIONS(${_lib} PUBLIC --coverage -fprofile-update=atomic)
+    TARGET_LINK_OPTIONS(${_lib} PUBLIC --coverage)
+  ENDIF()
+
   DEAL_II_SETUP_TARGET(${_lib} ${_build_type})
   INSTALL(TARGETS ${_lib})
 ENDFOREACH()
