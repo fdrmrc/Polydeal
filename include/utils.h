@@ -2192,7 +2192,7 @@ namespace Utils
 
 
 
-  void
+  inline void
   compute_connected_components(
     Graph                                              &g,
     std::vector<std::vector<types::global_cell_index>> &connected_components)

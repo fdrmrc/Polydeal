@@ -285,6 +285,18 @@ public:
    * pattern corresponding to a Discontinuous Galerkin discretization where the
    * agglomerated cells are seen as one **unique** cell, with only the DoFs
    * associated to the master cell of the agglomeration.
+   *
+   * Use a DynamicSparsityPattern for all linear algebra backends. In parallel,
+   * it only stores the locally owned rows, and each process computes all the
+   * entries of its rows. Therefore, do not call
+   * SparsityTools::distribute_sparsity_pattern(). It would throw an exception,
+   * because the rows of ghosted degrees of freedom are missing. The
+   * @p constraints must not couple degrees of freedom of different processes.
+   * Create a parallel matrix with
+   * @code
+   * matrix.reinit(locally_owned_dofs, locally_owned_dofs, dsp, communicator);
+   * @endcode
+   * A TrilinosWrappers::SparsityPattern is supported, too.
    */
   template <typename SparsityPatternType, typename Number = double>
   void

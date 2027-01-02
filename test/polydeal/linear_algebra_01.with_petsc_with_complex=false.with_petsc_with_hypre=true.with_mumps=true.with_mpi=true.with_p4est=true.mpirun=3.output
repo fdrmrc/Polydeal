@@ -1,0 +1,10 @@
+2D, 128 unknowns, Trilinos: L2 error 0.0569784, H1 error 0.477621
+2D, 128 unknowns, PETSc: L2 error 0.0569784, H1 error 0.477621
+2D, 512 unknowns, Trilinos: L2 error 0.0143155, H1 error 0.238966
+2D, 512 unknowns, PETSc: L2 error 0.0143155, H1 error 0.238966
+2D, 2048 unknowns, Trilinos: L2 error 0.00358231, H1 error 0.119495
+2D, 2048 unknowns, PETSc: L2 error 0.00358231, H1 error 0.119495
+3D, 128 unknowns, Trilinos: L2 error 0.254074, H1 error 1.23312
+3D, 128 unknowns, PETSc: L2 error 0.254074, H1 error 1.23312
+3D, 1024 unknowns, Trilinos: L2 error 0.0641372, H1 error 0.610413
+3D, 1024 unknowns, PETSc: L2 error 0.0641372, H1 error 0.610413

@@ -28,13 +28,10 @@
 #include <deal.II/grid/grid_in.h>
 #include <deal.II/grid/grid_tools.h>
 
+#include <deal.II/lac/dynamic_sparsity_pattern.h>
 #include <deal.II/lac/solver_cg.h>
 #include <deal.II/lac/solver_control.h>
 #include <deal.II/lac/solver_gmres.h>
-#include <deal.II/lac/trilinos_precondition.h>
-#include <deal.II/lac/trilinos_solver.h>
-#include <deal.II/lac/trilinos_sparse_matrix.h>
-#include <deal.II/lac/trilinos_vector.h>
 
 #include <deal.II/numerics/data_out.h>
 #include <deal.II/numerics/vector_tools_integrate_difference.templates.h>
@@ -43,6 +40,7 @@
 #include <agglomeration_handler.h>
 #include <fe_polytope_interface_values.h>
 #include <fe_polytope_values.h>
+#include <linear_algebra.h>
 #include <poly_utils.h>
 
 using namespace dealii;
@@ -215,10 +213,10 @@ private:
   IndexSet locally_owned_dofs;
   IndexSet locally_relevant_dofs;
 
-  TrilinosWrappers::SparseMatrix system_matrix;
-  TrilinosWrappers::MPI::Vector  system_rhs;
-  TrilinosWrappers::MPI::Vector  locally_relevant_solution;
-  TrilinosWrappers::MPI::Vector  interpolated_solution;
+  LA::MPI::SparseMatrix system_matrix;
+  LA::MPI::Vector       system_rhs;
+  LA::MPI::Vector       locally_relevant_solution;
+  LA::MPI::Vector       interpolated_solution;
 
   Solution<dim> analytical_solution;
 };
@@ -357,12 +355,12 @@ DiffusionReactionProblem<dim>::assemble_system()
 
   ah->distribute_agglomerated_dofs(fe_dg);
 
-  TrilinosWrappers::SparsityPattern dsp;
+  DynamicSparsityPattern dsp;
   ah->create_agglomeration_sparsity_pattern(dsp);
-  system_matrix.reinit(dsp);
 
   locally_owned_dofs    = ah->agglo_dh.locally_owned_dofs();
   locally_relevant_dofs = DoFTools::extract_locally_relevant_dofs(ah->agglo_dh);
+  system_matrix.reinit(locally_owned_dofs, locally_owned_dofs, dsp, comm);
   system_rhs.reinit(locally_owned_dofs, comm);
 
   std::unique_ptr<const RightHandSide<dim>> rhs_function;
@@ -518,13 +516,18 @@ DiffusionReactionProblem<dim>::solve()
 
   pcout << "Start solver" << std::endl;
 
-  SolverControl control(system_rhs.size(), 1e-13, false, false);
-  SolverCG<TrilinosWrappers::MPI::Vector> solver(control);
-  TrilinosWrappers::PreconditionILU       precondition;
+  SolverControl             control(system_rhs.size(), 1e-13, false, false);
+  SolverCG<LA::MPI::Vector> solver(control);
+#ifdef USE_PETSC_LA
+  // One ILU per process, as with Trilinos. The ILU of PETSc is serial only.
+  PETScWrappers::PreconditionBlockJacobi precondition;
+#else
+  TrilinosWrappers::PreconditionILU precondition;
+#endif
   precondition.initialize(system_matrix);
 
-  TrilinosWrappers::MPI::Vector completely_distributed_solution(system_rhs);
-  double                        start_solver, stop_solver;
+  LA::MPI::Vector completely_distributed_solution(system_rhs);
+  double          start_solver, stop_solver;
   start_solver = MPI_Wtime();
   solver.solve(system_matrix,
                completely_distributed_solution,

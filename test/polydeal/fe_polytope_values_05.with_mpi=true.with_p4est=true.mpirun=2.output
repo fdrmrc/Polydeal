@@ -1,0 +1,15 @@
+FE_DGQ<2>(1): Ok
+FE_DGP<2>(1): Ok
+FE_DGQ<2>(2): Ok
+FE_DGP<2>(2): Ok
+FE_DGQ<2>(3): Ok
+FE_DGP<2>(3): Ok
+FE_SimplexDGP<2>(1): Ok
+FE_SimplexDGP<2>(2): Ok
+FE_SimplexDGP<2>(3): Ok
+FE_DGQ<3>(1): Ok
+FE_DGP<3>(1): Ok
+FE_DGQ<3>(2): Ok
+FE_DGP<3>(2): Ok
+FE_SimplexDGP<3>(1): Ok
+FE_SimplexDGP<3>(2): Ok
