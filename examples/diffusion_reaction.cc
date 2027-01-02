@@ -31,12 +31,10 @@
 #include <deal.II/grid/grid_generator.h>
 #include <deal.II/grid/grid_tools.h>
 
+#include <deal.II/lac/dynamic_sparsity_pattern.h>
+#include <deal.II/lac/petsc_compatibility.h>
 #include <deal.II/lac/solver_cg.h>
 #include <deal.II/lac/solver_control.h>
-#include <deal.II/lac/trilinos_precondition.h>
-#include <deal.II/lac/trilinos_solver.h>
-#include <deal.II/lac/trilinos_sparse_matrix.h>
-#include <deal.II/lac/trilinos_vector.h>
 
 #include <deal.II/numerics/data_out.h>
 #include <deal.II/numerics/vector_tools_integrate_difference.templates.h>
@@ -45,6 +43,7 @@
 #include <agglomeration_handler.h>
 #include <fe_polytope_interface_values.h>
 #include <fe_polytope_values.h>
+#include <linear_algebra.h>
 #include <poly_utils.h>
 
 using namespace dealii;
@@ -197,10 +196,10 @@ private:
   IndexSet locally_owned_dofs;
   IndexSet locally_relevant_dofs;
 
-  TrilinosWrappers::SparseMatrix system_matrix;
-  TrilinosWrappers::MPI::Vector  system_rhs;
-  TrilinosWrappers::MPI::Vector  locally_relevant_solution;
-  TrilinosWrappers::MPI::Vector  interpolated_solution;
+  LA::MPI::SparseMatrix system_matrix;
+  LA::MPI::Vector       system_rhs;
+  LA::MPI::Vector       locally_relevant_solution;
+  LA::MPI::Vector       interpolated_solution;
 
   Solution<dim> analytical_solution;
 };
@@ -290,12 +289,12 @@ DiffusionReactionProblem<dim>::assemble_system()
 
   ah->distribute_agglomerated_dofs(fe_dg);
 
-  TrilinosWrappers::SparsityPattern dsp;
+  DynamicSparsityPattern dsp;
   ah->create_agglomeration_sparsity_pattern(dsp);
-  system_matrix.reinit(dsp);
 
   locally_owned_dofs    = ah->agglo_dh.locally_owned_dofs();
   locally_relevant_dofs = DoFTools::extract_locally_relevant_dofs(ah->agglo_dh);
+  system_matrix.reinit(locally_owned_dofs, locally_owned_dofs, dsp, comm);
   system_rhs.reinit(locally_owned_dofs, comm);
 
   std::unique_ptr<const RightHandSide<dim>> rhs_function;
@@ -444,17 +443,28 @@ DiffusionReactionProblem<dim>::solve()
                                    comm);
 
   pcout << "Start solver" << std::endl;
-  SolverControl                                     control(10000, 1e-12);
-  SolverCG<TrilinosWrappers::MPI::Vector>           solver(control);
-  TrilinosWrappers::PreconditionAMG                 precondition;
-  TrilinosWrappers::PreconditionAMG::AdditionalData additional_data;
+  SolverControl                            control(10000, 1e-12);
+  SolverCG<LA::MPI::Vector>                solver(control);
+  LA::MPI::PreconditionAMG                 precondition;
+  LA::MPI::PreconditionAMG::AdditionalData additional_data;
 
+#ifdef USE_PETSC_LA
+  additional_data.symmetric_operator = true;
+  additional_data.strong_threshold   = 0.5;
+  // The default smoother works on one unknown at a time. For higher degrees, it
+  // needs many iterations, because the unknowns of a polytope are strongly
+  // coupled. The Schwarz smoother solves for groups of unknowns instead.
+  PETScWrappers::set_option_value("-pc_hypre_boomeramg_smooth_type",
+                                  "Schwarz-smoothers");
+  PETScWrappers::set_option_value("-pc_hypre_boomeramg_smooth_num_levels", "1");
+#else
   if (fe_dg.degree > 1)
     additional_data.higher_order_elements = true;
+#endif
   precondition.initialize(system_matrix, additional_data);
 
-  TrilinosWrappers::MPI::Vector completely_distributed_solution(system_rhs);
-  double                        start_solver, stop_solver;
+  LA::MPI::Vector completely_distributed_solution(system_rhs);
+  double          start_solver, stop_solver;
   start_solver = MPI_Wtime();
   solver.solve(system_matrix,
                completely_distributed_solution,

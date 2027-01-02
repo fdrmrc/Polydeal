@@ -70,6 +70,29 @@ ELSE()
   MESSAGE(STATUS "Trilinos, METIS, and p4est support detected.")
 ENDIF()
 
+# The Epetra packages of Trilinos are required, including EpetraExt. deal.II 9.7
+# always has Epetra, but does not define DEAL_II_TRILINOS_WITH_EPETRA.
+IF(NOT DEAL_II_TRILINOS_WITH_EPETRAEXT OR
+   (DEFINED DEAL_II_TRILINOS_WITH_EPETRA AND NOT DEAL_II_TRILINOS_WITH_EPETRA))
+  MESSAGE(FATAL_ERROR "\n"
+    "*** deal.II is missing required Epetra packages of Trilinos. ***\n\n"
+    "Please recompile deal.II with a Trilinos that contains Amesos, AztecOO,\n"
+    "Epetra, EpetraExt, Ifpack, ML, and Teuchos (version 16 or older)."
+  )
+ENDIF()
+
+# PETSc is optional. It must use real numbers, not complex ones.
+IF(DEAL_II_WITH_PETSC AND NOT DEAL_II_PETSC_WITH_COMPLEX)
+  MESSAGE(STATUS "PETSc support detected.")
+  IF(DEAL_II_PETSC_WITH_HYPRE)
+    MESSAGE(STATUS "hypre support detected in PETSc: BoomerAMG enabled.")
+  ELSE()
+    MESSAGE(STATUS "hypre support not detected in PETSc: BoomerAMG disabled.")
+  ENDIF()
+ELSE()
+  MESSAGE(STATUS "PETSc support (with real numbers) not detected.")
+ENDIF()
+
 IF(DEAL_II_WITH_VTK)
   MESSAGE(STATUS "VTK support detected in deal.II: native polytopal export enabled.")
 ELSE()

@@ -1,0 +1,4 @@
+2D, Trilinos: norm of the matrix 43.9956, norm of the right hand side 0.102062
+2D, PETSc: norm of the matrix 43.9956, norm of the right hand side 0.102062
+3D, Trilinos: norm of the matrix 27.4811, norm of the right hand side 0.0294628
+3D, PETSc: norm of the matrix 27.4811, norm of the right hand side 0.0294628

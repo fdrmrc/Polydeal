@@ -23,7 +23,7 @@
 | **C++17 compiler(s)** | GCC `>= 9.4.0`, Clang `>= 15`, Intel oneAPI `>=2024.0` |
 | **OpenMPI** | `>= 4.0.3` |
 | **deal.II** | `>= 9.7.0` |
-| **Required deal.II libraries** | METIS, p4est, and Trilinos |
+| **Required deal.II libraries** | METIS, p4est, and Trilinos `< 17` with its Epetra packages |
 
 > [!NOTE]
 > Build deal.II and its MPI-enabled dependencies with the same MPI implementation.
@@ -50,10 +50,11 @@ polyDEAL uses **METIS** to group fine-grid cells into polytopal elements and (wi
 | Dependency | Feature |
 | :--- | :--- |
 | **Gmsh** `>= 5` | Read [polygonal meshes from Gmsh 5](#polygonal-meshes-from-gmsh-5). |
+| **PETSc** | Use PETSc instead of Trilinos as [parallel linear algebra backend](#choosing-the-linear-algebra-backend). |
 | **VTK** `>= 9.0` | Write solutions directly on polygons and polyhedra for visualization in ParaView using [`PolyUtils::write_vtk()`](include/poly_data_out.h). |
 
 > [!NOTE]
-> Enable Gmsh when configuring **polyDEAL** and VTK when configuring **deal.II**. You can use either feature independently.
+> Enable Gmsh when configuring **polyDEAL**, and PETSc and VTK when configuring **deal.II**. You can use each feature independently.
 
 <details>
 <summary><strong>Optional CMake configuration</strong></summary>
@@ -65,6 +66,12 @@ polyDEAL uses **METIS** to group fine-grid cells into polytopal elements and (wi
 -DGMSH_DIR=/path/to/gmsh-sdk
 ```
 
+**PETSc:** polyDEAL automatically detects and reports PETSc support in deal.II. To enable it, pass this option when configuring deal.II:
+
+```text
+-DDEAL_II_WITH_PETSC=ON
+```
+
 **VTK:** polyDEAL automatically detects and reports VTK support in deal.II. If it is absent, polyDEAL still builds without native polytopal export. To enable it, pass this option when configuring deal.II:
 
 ```text
@@ -74,13 +81,15 @@ polyDEAL uses **METIS** to group fine-grid cells into polytopal elements and (wi
 </details>
 
 ## Features
-The following features are currently supported:
-* Unified interface for 2D and 3D problems.
-* Distributed-memory implementation through MPI.
-* Parallel agglomerated multigrid support.
-* Discontinuous Galerkin spaces of order $p$.
-* Different agglomeration strategies.
 
+| Currently supported |
+| :--- |
+| Unified interface for 2D and 3D problems |
+| Distributed-memory implementation through MPI |
+| Parallel agglomerated multigrid support |
+| Discontinuous Galerkin spaces of order $p$ |
+| Different agglomeration strategies, based on METIS and [R-trees](https://doi.org/10.1016/j.jcp.2025.113773) |
+| Integration with [Gmsh](https://gmsh.info) to read polyhedral meshes |
 
 ## Building polyDEAL
 
@@ -138,6 +147,9 @@ mpirun -np 2 ./diffusion_reaction
 ```
 
 For Debug, use `diffusion_reaction.g` as both the target and executable name.
+
+### Choosing the linear algebra backend
+Trilinos is always required to build polyDEAL, while PETSc is optional. To use PETSc instead, define the macro ```#define FORCE_USE_OF_PETSC``` at the top of the file, similar to [step-40](https://dealii.org/current/doxygen/deal.II/step_40.html) of deal.II.
 
 
 ## About grids and post-processing

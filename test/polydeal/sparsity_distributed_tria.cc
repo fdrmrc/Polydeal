@@ -48,8 +48,43 @@
 #include <deal.II/grid/grid_generator.h>
 #include <deal.II/grid/grid_tools.h>
 
+#include <deal.II/lac/dynamic_sparsity_pattern.h>
+#include <deal.II/lac/petsc_sparse_matrix.h>
+#include <deal.II/lac/trilinos_sparse_matrix.h>
+#include <deal.II/lac/trilinos_sparsity_pattern.h>
+
 #include <agglomeration_handler.h>
 #include <poly_utils.h>
+
+
+
+// Create a matrix of one of the two backends from a DynamicSparsityPattern. On
+// each process, its rows must have the same entries as those of the Trilinos
+// sparsity pattern.
+template <typename MatrixType>
+void
+check_matrix(AgglomerationHandler<2>                 &ah,
+             const TrilinosWrappers::SparsityPattern &expected_pattern)
+{
+  DynamicSparsityPattern dsp;
+  ah.create_agglomeration_sparsity_pattern(dsp);
+  const IndexSet &locally_owned_dofs = ah.agglo_dh.locally_owned_dofs();
+  MatrixType      matrix;
+  matrix.reinit(locally_owned_dofs, locally_owned_dofs, dsp, MPI_COMM_WORLD);
+
+  for (const types::global_dof_index row : locally_owned_dofs)
+    {
+      unsigned int n_entries = 0;
+      for (auto entry = matrix.begin(row); entry != matrix.end(row); ++entry)
+        {
+          AssertThrow(expected_pattern.exists(row, entry->column()),
+                      ExcMessage("The matrix has an additional entry."));
+          ++n_entries;
+        }
+      AssertThrow(n_entries == expected_pattern.row_length(row),
+                  ExcMessage("The matrix has too few entries."));
+    }
+}
 
 
 
@@ -167,4 +202,9 @@ main(int argc, char *argv[])
   // using the format (line,col), only from rank 0
   if (my_rank == 0)
     dsp.print(std::cout);
+
+  check_matrix<TrilinosWrappers::SparseMatrix>(ah, dsp);
+#ifdef DEAL_II_WITH_PETSC
+  check_matrix<PETScWrappers::MPI::SparseMatrix>(ah, dsp);
+#endif
 }

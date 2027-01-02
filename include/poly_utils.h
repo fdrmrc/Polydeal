@@ -74,6 +74,7 @@
 
 #include <fe_polytope_interface_values.h>
 #include <fe_polytope_values.h>
+#include <linear_algebra_traits.h>
 
 #include <memory>
 
@@ -906,7 +907,10 @@ namespace dealii::PolyUtils
 
 
 
-  void
+  /**
+   * Write the @p matrix to a file in the Matrix Market format.
+   */
+  inline void
   write_to_matrix_market_format(const std::string &filename,
                                 const std::string &matrix_name,
                                 const TrilinosWrappers::SparseMatrix &matrix)
@@ -927,6 +931,21 @@ namespace dealii::PolyUtils
     (void)matrix;
 #endif
   }
+
+
+
+#ifdef DEAL_II_WITH_PETSC
+  /**
+   * Not implemented: only matrices of Trilinos can be written to a file.
+   */
+  inline void
+  write_to_matrix_market_format(const std::string & /*filename*/,
+                                const std::string & /*matrix_name*/,
+                                const PETScWrappers::MPI::SparseMatrix &)
+  {
+    AssertThrow(false, ExcNotImplemented());
+  }
+#endif
 
 
 
@@ -951,17 +970,14 @@ namespace dealii::PolyUtils
           "The destination vector must the empt upon calling this function."));
 
       using NumberType = typename VectorType::value_type;
-      constexpr bool is_trilinos_vector =
-        std::is_same_v<VectorType, TrilinosWrappers::MPI::Vector>;
-      using MatrixType = std::conditional_t<is_trilinos_vector,
-                                            TrilinosWrappers::SparseMatrix,
-                                            SparseMatrix<NumberType>>;
+      using MatrixType =
+        std::conditional_t<is_parallel_vector<VectorType>,
+                           typename ParallelMatrix<VectorType>::type,
+                           SparseMatrix<NumberType>>;
 
-      MatrixType interpolation_matrix;
-
-      [[maybe_unused]]
-      typename std::conditional_t<!is_trilinos_vector, SparsityPattern, void *>
-        sp;
+      // Only used by a SparseMatrix, which needs it until it is destroyed.
+      SparsityPattern sp;
+      MatrixType      interpolation_matrix;
 
       // Get some info from the handler
       const DoFHandler<dim, spacedim> &agglo_dh =
@@ -1093,7 +1109,7 @@ namespace dealii::PolyUtils
       };
 
 
-      if constexpr (std::is_same_v<MatrixType, TrilinosWrappers::SparseMatrix>)
+      if constexpr (is_parallel_matrix<MatrixType>)
         {
           const MPI_Comm &communicator = tria.get_mpi_communicator();
           SparsityTools::distribute_sparsity_pattern(dsp,
@@ -1105,29 +1121,17 @@ namespace dealii::PolyUtils
                                       locally_owned_dofs_agglo,
                                       dsp,
                                       communicator);
-          dst.reinit(locally_owned_dofs);
-          assemble_interpolation_matrix();
+          dst.reinit(locally_owned_dofs, communicator);
         }
-      else if constexpr (std::is_same_v<MatrixType, SparseMatrix<NumberType>>)
+      else
         {
           sp.copy_from(dsp);
           interpolation_matrix.reinit(sp);
           dst.reinit(output_dh->n_dofs());
-          assemble_interpolation_matrix();
-        }
-      else
-        {
-          // PETSc, LA::d::v options not implemented.
-          (void)agglomeration_handler;
-          (void)dst;
-          (void)src;
-          AssertThrow(false, ExcNotImplemented());
         }
 
-      // If tria is distributed
-      if (dynamic_cast<const parallel::TriangulationBase<dim, spacedim> *>(
-            &tria) != nullptr)
-        interpolation_matrix.compress(VectorOperation::add);
+      assemble_interpolation_matrix();
+      interpolation_matrix.compress(VectorOperation::add);
 
       // Finally, perform the interpolation.
       interpolation_matrix.vmult(dst, src);
@@ -1143,8 +1147,8 @@ namespace dealii::PolyUtils
    * argument @p on_the_fly does not build any interpolation matrix and allows
    * computing the entries in @p dst in a matrix-free fashion.
    *
-   * @note Supported parallel types are TrilinosWrappers::SparseMatrix and
-   * TrilinosWrappers::MPI::Vector.
+   * @note Supported parallel vectors are TrilinosWrappers::MPI::Vector and
+   * PETScWrappers::MPI::Vector, see is_parallel_vector.
    */
   template <int dim, int spacedim, typename VectorType>
   void
@@ -1161,12 +1165,8 @@ namespace dealii::PolyUtils
         "The destination vector must the empt upon calling this function."));
 
     using NumberType = typename VectorType::value_type;
-    static constexpr bool is_trilinos_vector =
-      std::is_same_v<VectorType, TrilinosWrappers::MPI::Vector>;
-
-    static constexpr bool is_supported_vector =
-      std::is_same_v<VectorType, Vector<NumberType>> || is_trilinos_vector;
-    static_assert(is_supported_vector);
+    static_assert(is_parallel_vector<VectorType> ||
+                  std::is_same_v<VectorType, Vector<NumberType>>);
 
     // First, check for an easy return
     if (on_the_fly == false)
@@ -1205,25 +1205,11 @@ namespace dealii::PolyUtils
             output_dh.reinit(tria);
             output_dh.distribute_dofs(*output_fe);
 
-            if constexpr (std::is_same_v<VectorType,
-                                         TrilinosWrappers::MPI::Vector>)
-              {
-                const IndexSet &locally_owned_dofs =
-                  output_dh.locally_owned_dofs();
-                dst.reinit(locally_owned_dofs);
-              }
-            else if constexpr (std::is_same_v<VectorType, Vector<NumberType>>)
-              {
-                dst.reinit(output_dh.n_dofs());
-              }
+            if constexpr (is_parallel_vector<VectorType>)
+              dst.reinit(output_dh.locally_owned_dofs(),
+                         tria.get_mpi_communicator());
             else
-              {
-                // PETSc, LA::d::v options not implemented.
-                (void)agglomeration_handler;
-                (void)dst;
-                (void)src;
-                AssertThrow(false, ExcNotImplemented());
-              }
+              dst.reinit(output_dh.n_dofs());
 
 
 
@@ -1380,25 +1366,11 @@ namespace dealii::PolyUtils
               }
             output_dh.distribute_dofs(output_fe_collection);
 
-            if constexpr (std::is_same_v<VectorType,
-                                         TrilinosWrappers::MPI::Vector>)
-              {
-                const IndexSet &locally_owned_dofs =
-                  output_dh.locally_owned_dofs();
-                dst.reinit(locally_owned_dofs);
-              }
-            else if constexpr (std::is_same_v<VectorType, Vector<NumberType>>)
-              {
-                dst.reinit(output_dh.n_dofs());
-              }
+            if constexpr (is_parallel_vector<VectorType>)
+              dst.reinit(output_dh.locally_owned_dofs(),
+                         tria.get_mpi_communicator());
             else
-              {
-                // PETSc, LA::d::v options not implemented.
-                (void)agglomeration_handler;
-                (void)dst;
-                (void)src;
-                AssertThrow(false, ExcNotImplemented());
-              }
+              dst.reinit(output_dh.n_dofs());
 
             const auto &bboxes = agglomeration_handler.get_local_bboxes();
             for (const auto &polytope :
@@ -1458,6 +1430,7 @@ namespace dealii::PolyUtils
                   }
               }
           }
+        dst.compress(VectorOperation::add);
       }
   }
 
@@ -1469,22 +1442,21 @@ namespace dealii::PolyUtils
    * defined on the @p DoFHandler associated to standard shapes. The
    * interpolation matrix is assumed to be default-constructed and is filled
    * inside this function.
+   *
+   * A SparseMatrix only stores a pointer to its sparsity pattern. Therefore,
+   * @p sparsity_pattern must live as long as the matrix. It is not used for a
+   * TrilinosWrappers::SparseMatrix. The matrices of PETSc are not supported.
    */
   template <int dim, int spacedim, typename MatrixType>
   void
   fill_interpolation_matrix(
     const AgglomerationHandler<dim, spacedim> &agglomeration_handler,
+    SparsityPattern                           &sparsity_pattern,
     MatrixType                                &interpolation_matrix)
   {
     Assert((dim == spacedim), ExcNotImplemented());
 
     using NumberType = typename MatrixType::value_type;
-    constexpr bool is_trilinos_matrix =
-      std::is_same_v<MatrixType, TrilinosWrappers::MPI::Vector>;
-
-    [[maybe_unused]]
-    typename std::conditional_t<!is_trilinos_matrix, SparsityPattern, void *>
-      sp;
 
     // Get some info from the handler
     const DoFHandler<dim, spacedim> &agglo_dh = agglomeration_handler.agglo_dh;
@@ -1620,8 +1592,8 @@ namespace dealii::PolyUtils
       }
     else if constexpr (std::is_same_v<MatrixType, SparseMatrix<NumberType>>)
       {
-        sp.copy_from(dsp);
-        interpolation_matrix.reinit(sp);
+        sparsity_pattern.copy_from(dsp);
+        interpolation_matrix.reinit(sparsity_pattern);
         assemble_interpolation_matrix();
       }
     else
@@ -1640,11 +1612,36 @@ namespace dealii::PolyUtils
 
 
   /**
+   * Same as above, for matrices that store their sparsity pattern themselves,
+   * such as TrilinosWrappers::SparseMatrix.
+   */
+  template <int dim, int spacedim, typename MatrixType>
+  void
+  fill_interpolation_matrix(
+    const AgglomerationHandler<dim, spacedim> &agglomeration_handler,
+    MatrixType                                &interpolation_matrix)
+  {
+    static_assert(
+      !std::is_same_v<MatrixType,
+                      SparseMatrix<typename MatrixType::value_type>>,
+      "A SparseMatrix needs a SparsityPattern that lives as long as the "
+      "matrix. Pass it as the second argument.");
+
+    SparsityPattern unused_sparsity_pattern;
+    fill_interpolation_matrix(agglomeration_handler,
+                              unused_sparsity_pattern,
+                              interpolation_matrix);
+  }
+
+
+
+  /**
    * Similar to VectorTools::compute_global_error(), but customized for
    * polytopic elements. Aside from the solution vector and a reference
    * function, this function takes in addition a vector @p norms with types
    * VectorTools::NormType to be computed and later stored in the last
-   * argument @p global_errors.
+   * argument @p global_errors, in the same order. The supported norms are
+   * VectorTools::L2_norm and VectorTools::H1_seminorm.
    * In case of a parallel vector, the local errors are collected over each
    * processor and later a classical reduction operation is performed.
    */
@@ -1659,7 +1656,7 @@ namespace dealii::PolyUtils
     Assert(solution.size() > 0,
            ExcNotImplemented(
              "Solution vector must be non-empty upon calling this function."));
-    Assert(std::any_of(norms.cbegin(),
+    Assert(std::all_of(norms.cbegin(),
                        norms.cend(),
                        [](VectorTools::NormType norm_type) {
                          return (norm_type ==
@@ -1717,39 +1714,33 @@ namespace dealii::PolyUtils
                         solution(local_dof_indices[i]) *
                         agglo_values.shape_grad(i, q_index);
                   }
-                // L2
-                local_errors[0] += std::pow((analyical_sol_at_qpoints[q_index] -
-                                             solution_at_qpoint),
-                                            2) *
-                                   agglo_values.JxW(q_index);
 
-                // H1 seminorm
-                if (compute_semi_H1)
-                  for (unsigned int d = 0; d < dim; ++d)
-                    local_errors[1] +=
-                      std::pow((grad_analyical_sol_at_qpoints[q_index][d] -
-                                grad_solution_at_qpoint[d]),
+                for (unsigned int n = 0; n < norms.size(); ++n)
+                  if (norms[n] == VectorTools::NormType::L2_norm)
+                    local_errors[n] +=
+                      std::pow((analyical_sol_at_qpoints[q_index] -
+                                solution_at_qpoint),
                                2) *
                       agglo_values.JxW(q_index);
+                  else if (norms[n] == VectorTools::NormType::H1_seminorm)
+                    for (unsigned int d = 0; d < dim; ++d)
+                      local_errors[n] +=
+                        std::pow((grad_analyical_sol_at_qpoints[q_index][d] -
+                                  grad_solution_at_qpoint[d]),
+                                 2) *
+                        agglo_values.JxW(q_index);
               }
           }
       }
 
     // Perform reduction and take sqrt of each error
-    global_errors[0] = Utilities::MPI::reduce<double>(
-      local_errors[0],
-      agglomeration_handler.get_triangulation().get_mpi_communicator(),
-      [](const double a, const double b) { return a + b; });
-
-    global_errors[0] = std::sqrt(global_errors[0]);
-
-    if (compute_semi_H1)
+    for (unsigned int n = 0; n < norms.size(); ++n)
       {
-        global_errors[1] = Utilities::MPI::reduce<double>(
-          local_errors[1],
+        global_errors[n] = Utilities::MPI::reduce<double>(
+          local_errors[n],
           agglomeration_handler.get_triangulation().get_mpi_communicator(),
           [](const double a, const double b) { return a + b; });
-        global_errors[1] = std::sqrt(global_errors[1]);
+        global_errors[n] = std::sqrt(global_errors[n]);
       }
   }
 
@@ -2007,23 +1998,31 @@ namespace dealii::PolyUtils
    * returned by AgglomerationHandler::get_fe(). The quadrature formulas refer
    * to the background cells and to their faces. The handler does not need
    * AgglomerationHandler::initialize_fe_values().
+   *
+   * @p MatrixType is TrilinosWrappers::SparseMatrix or
+   * PETScWrappers::MPI::SparseMatrix, see is_parallel_matrix.
    */
-  template <int dim>
+  template <int dim, typename MatrixType>
   void
-  assemble_dg_matrix(TrilinosWrappers::SparseMatrix  &system_matrix,
+  assemble_dg_matrix(MatrixType                      &system_matrix,
                      const AgglomerationHandler<dim> &ah,
                      const Quadrature<dim>           &quadrature,
                      const Quadrature<dim - 1>       &face_quadrature)
   {
+    static_assert(is_parallel_matrix<MatrixType>);
     AssertThrow(!ah.used_fe_collection(), ExcNotImplemented());
     const FiniteElement<dim> &fe_dg = ah.get_fe();
 
     AffineConstraints<double> constraints;
     constraints.close();
-    TrilinosWrappers::SparsityPattern dsp;
+    DynamicSparsityPattern dsp;
     const_cast<AgglomerationHandler<dim> &>(ah)
       .create_agglomeration_sparsity_pattern(dsp);
-    system_matrix.reinit(dsp);
+    const IndexSet &locally_owned_dofs = ah.agglo_dh.locally_owned_dofs();
+    system_matrix.reinit(locally_owned_dofs,
+                         locally_owned_dofs,
+                         dsp,
+                         ah.agglo_dh.get_mpi_communicator());
 
     FEPolytopeValues<dim> fe_values(ah.get_mapping(),
                                     fe_dg,
@@ -2108,7 +2107,8 @@ namespace dealii::PolyUtils
 
   /**
    * Compute SIPDG matrix as well as rhs vector.
-   * @note Hardcoded for $f=1$ and simplex elements.
+   * @note Hardcoded for $f=1$ and simplex elements. The matrix must be one of
+   * Trilinos or PETSc, see is_parallel_matrix. A SparseMatrix is not supported.
    * TODO: Pass Function object for boundary conditions and forcing term.
    */
   template <int dim, typename MatrixType, typename VectorType>
@@ -2119,10 +2119,7 @@ namespace dealii::PolyUtils
                                       const FiniteElement<dim> &fe_dg,
                                       const DoFHandler<dim>    &dof_handler)
   {
-    static_assert(
-      (std::is_same_v<MatrixType, TrilinosWrappers::SparseMatrix> ||
-       std::is_same_v<MatrixType,
-                      SparseMatrix<typename MatrixType::value_type>>));
+    static_assert(is_parallel_matrix<MatrixType>);
 
     Assert((dynamic_cast<const FE_SimplexDGP<dim> *>(&fe_dg) != nullptr),
            ExcNotImplemented(

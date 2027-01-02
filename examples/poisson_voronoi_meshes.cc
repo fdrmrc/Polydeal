@@ -31,15 +31,14 @@
 #include <deal.II/grid/grid_tools_cache.h>
 
 #include <deal.II/lac/solver_cg.h>
-#include <deal.II/lac/trilinos_precondition.h>
-#include <deal.II/lac/trilinos_solver.h>
-#include <deal.II/lac/trilinos_sparse_matrix.h>
+#include <deal.II/lac/sparse_direct.h>
 #include <deal.II/lac/vector.h>
 
 #include <deal.II/numerics/data_out.h>
 
 #include <agglomeration_handler.h>
 #include <gmsh_polytopal_io.h>
+#include <linear_algebra.h>
 #include <poly_data_out.h>
 #include <poly_utils.h>
 
@@ -130,13 +129,15 @@ solve(AgglomerationHandler<dim> &ah, const std::string &name)
                             update_quadrature_points,
                           face_quadrature);
 
-  TrilinosWrappers::SparseMatrix system_matrix;
+  LA::MPI::SparseMatrix system_matrix;
   PolyUtils::assemble_dg_matrix(system_matrix, ah, quadrature, face_quadrature);
 
   // Right hand side with Nitsche's terms for the Dirichlet boundary condition.
   // The penalty must be the one that assemble_dg_matrix() uses.
-  const double   penalty_constant = 10. * (fe_degree + dim) * (fe_degree + 1);
-  Vector<double> system_rhs(ah.n_dofs());
+  const double    penalty_constant = 10. * (fe_degree + dim) * (fe_degree + 1);
+  const IndexSet &locally_owned_dofs = ah.agglo_dh.locally_owned_dofs();
+  const MPI_Comm  communicator       = ah.agglo_dh.get_mpi_communicator();
+  LA::MPI::Vector system_rhs(locally_owned_dofs, communicator);
   std::vector<types::global_dof_index> dof_indices(fe.n_dofs_per_cell());
   Results results = {name, ah.n_agglomerates(), 0, 0., 0., 0.};
   for (const auto &polytope : ah.polytope_iterators())
@@ -175,21 +176,34 @@ solve(AgglomerationHandler<dim> &ah, const std::string &name)
       results.n_cells += polytope->n_background_cells();
       results.h = std::max(results.h, polytope->diameter());
     }
+  system_rhs.compress(VectorOperation::add);
 
-  Vector<double> solution(ah.n_dofs());
+  LA::MPI::Vector solution(locally_owned_dofs, communicator);
 
   if (system_matrix.m() < 1e4)
     {
+#ifdef USE_PETSC_LA
+      SparseDirectMUMPS direct_solver(SparseDirectMUMPS::AdditionalData(),
+                                      system_matrix.get_mpi_communicator());
+      direct_solver.initialize(system_matrix);
+      direct_solver.vmult(solution, system_rhs);
+#else
       TrilinosWrappers::SolverDirect direct_solver;
       direct_solver.solve(system_matrix, solution, system_rhs);
+#endif
     }
   else
     {
       // use an iterative solver for large systems
-      TrilinosWrappers::PreconditionAMG preconditioner;
-      preconditioner.initialize(system_matrix);
-      SolverControl            solver_control(1000, 1e-12);
-      SolverCG<Vector<double>> solver(solver_control);
+      LA::MPI::PreconditionAMG::AdditionalData data;
+#ifdef USE_PETSC_LA
+      data.symmetric_operator = true;
+      data.strong_threshold   = (dim == 2 ? 0.25 : 0.5);
+#endif
+      LA::MPI::PreconditionAMG preconditioner;
+      preconditioner.initialize(system_matrix, data);
+      SolverControl             solver_control(1000, 1e-12);
+      SolverCG<LA::MPI::Vector> solver(solver_control);
       solver.solve(system_matrix, solution, system_rhs, preconditioner);
       std::cout << "Solver converged in " << solver_control.last_step()
                 << " iterations." << std::endl;
@@ -205,7 +219,7 @@ solve(AgglomerationHandler<dim> &ah, const std::string &name)
   results.L2_error = errors[0];
   results.H1_error = errors[1];
 
-  Vector<double> solution_on_background_mesh;
+  LA::MPI::Vector solution_on_background_mesh;
   PolyUtils::interpolate_to_fine_grid(ah,
                                       solution_on_background_mesh,
                                       solution);

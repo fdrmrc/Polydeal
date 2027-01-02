@@ -759,13 +759,11 @@ AgglomerationHandler<dim, spacedim>::create_agglomeration_sparsity_pattern(
            "The Sparsity pattern must be empty upon calling this function."));
 
   const IndexSet &locally_owned_dofs = agglo_dh.locally_owned_dofs();
-  const IndexSet  locally_relevant_dofs =
-    DoFTools::extract_locally_relevant_dofs(agglo_dh);
 
   if constexpr (std::is_same_v<SparsityPatternType, DynamicSparsityPattern>)
     dsp.reinit(locally_owned_dofs.size(),
                locally_owned_dofs.size(),
-               locally_relevant_dofs);
+               locally_owned_dofs);
   else if constexpr (std::is_same_v<SparsityPatternType,
                                     TrilinosWrappers::SparsityPattern>)
     dsp.reinit(locally_owned_dofs,

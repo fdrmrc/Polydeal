@@ -17,27 +17,27 @@
 #include <deal.II/grid/grid_out.h>
 #include <deal.II/grid/tria.h>
 
-#include <deal.II/lac/sparse_direct.h>
+#include <deal.II/lac/petsc_precondition.h>
+#include <deal.II/lac/precondition.h>
+#include <deal.II/lac/solver_cg.h>
 #include <deal.II/lac/sparse_matrix.h>
 #include <deal.II/lac/sparsity_tools.h>
 
 #include <deal.II/numerics/data_out.h>
 #include <deal.II/numerics/vector_tools_integrate_difference.h>
 
-// Trilinos linear algebra is employed for parallel computations
-#include <deal.II/lac/solver_cg.h>
-#include <deal.II/lac/trilinos_precondition.h>
-#include <deal.II/lac/trilinos_solver.h>
-#include <deal.II/lac/trilinos_sparse_matrix.h>
-#include <deal.II/lac/trilinos_vector.h>
-
 #include <algorithm>
+#include <fstream>
 
+// Trilinos or PETSc linear algebra is employed for parallel computations
+// #define FORCE_USE_OF_PETSC
+
+#include <linear_algebra.h>
 
 /**
- * The following example program solves the simplest elliptic problem with DG on
- * standard quad-hex meshes in parallel **without** employing the MeshWorker
- * framework of deal.II
+ * The following example program solves the simplest elliptic problem with DG
+ * on standard quad-hex meshes in parallel **without** employing the
+ * MeshWorker framework of deal.II
  *
  */
 
@@ -83,10 +83,10 @@ Tensor<1, dim>
 Solution<dim>::gradient(const Point<dim> &p, const unsigned int) const
 {
   Tensor<1, dim> return_value;
-  return_value[0] =
-    numbers::PI * std::cos(numbers::PI * p[0]) * std::sin(numbers::PI * p[1]);
-  return_value[1] =
-    numbers::PI * std::cos(numbers::PI * p[1]) * std::sin(numbers::PI * p[0]);
+  return_value[0] = 2. * numbers::PI * std::cos(2. * numbers::PI * p[0]) *
+                    std::sin(2. * numbers::PI * p[1]);
+  return_value[1] = 2. * numbers::PI * std::cos(2. * numbers::PI * p[1]) *
+                    std::sin(2. * numbers::PI * p[0]);
   return return_value;
 }
 
@@ -156,11 +156,9 @@ private:
   ConditionalOStream                        pcout;
   SparsityPattern                           sparsity;
   AffineConstraints<double>                 constraints;
-  TrilinosWrappers::SparseMatrix            system_matrix;
-  TrilinosWrappers::MPI::Vector             locally_relevant_solution;
-  TrilinosWrappers::MPI::Vector             system_rhs;
-  SolverControl                             solver_control;
-  TrilinosWrappers::SolverDirect            solver;
+  LA::MPI::SparseMatrix                     system_matrix;
+  LA::MPI::Vector                           locally_relevant_solution;
+  LA::MPI::Vector                           system_rhs;
   std::unique_ptr<const Function<dim>>      rhs_function;
 
 public:
@@ -180,8 +178,6 @@ Poisson<dim>::Poisson(const unsigned int fe_degree)
   , dg_fe(fe_degree)
   , classical_dh(tria)
   , pcout(std::cout, Utilities::MPI::this_mpi_process(MPI_COMM_WORLD) == 0)
-  , solver_control(1)
-  , solver(solver_control)
 {
   penalty = .5 * fe_degree * (fe_degree + 1);
 }
@@ -209,7 +205,9 @@ Poisson<dim>::make_grid()
                        locally_owned_dofs,
                        dsp,
                        MPI_COMM_WORLD);
-  locally_relevant_solution.reinit(locally_relevant_dofs, MPI_COMM_WORLD);
+  locally_relevant_solution.reinit(locally_owned_dofs,
+                                   locally_relevant_dofs,
+                                   MPI_COMM_WORLD);
   system_rhs.reinit(locally_owned_dofs, MPI_COMM_WORLD);
 
   rhs_function = std::make_unique<const RightHandSide<dim>>();
@@ -466,14 +464,24 @@ template <int dim>
 void
 Poisson<dim>::solve()
 {
-  TrilinosWrappers::MPI::Vector completely_distributed_solution(system_rhs);
-  SolverControl                 control(system_rhs.size(), 1e-12, false, false);
-  SolverCG<TrilinosWrappers::MPI::Vector> solver(control);
-  TrilinosWrappers::PreconditionIdentity  precondition_id;
+  LA::MPI::Vector           completely_distributed_solution(system_rhs);
+  SolverControl             control(system_rhs.size(), 1e-12, false, false);
+  SolverCG<LA::MPI::Vector> solver(control);
+#ifdef USE_PETSC_LA
+  PETScWrappers::PreconditionBoomerAMG::AdditionalData data;
+  data.symmetric_operator = true;
+  dim == 2 ? data.strong_threshold = 0.25 : data.strong_threshold = 0.5;
+  PETScWrappers::PreconditionBoomerAMG preconditioner;
+#else
+  TrilinosWrappers::PreconditionAMG                 preconditioner;
+  TrilinosWrappers::PreconditionAMG::AdditionalData data;
+#endif
+  preconditioner.initialize(system_matrix, data);
+
   solver.solve(system_matrix,
                completely_distributed_solution,
                system_rhs,
-               precondition_id);
+               preconditioner);
   pcout << "Number of outer iterations: " << control.last_step() << std::endl;
   constraints.distribute(completely_distributed_solution);
   locally_relevant_solution = completely_distributed_solution;
@@ -500,11 +508,11 @@ Poisson<dim>::output_results()
 
   data_out.build_patches(mapping);
 
-  const std::string filename =
-    ("agglomerated_Poisson_classic_DG." +
-     Utilities::int_to_string(tria.locally_owned_subdomain(), 4));
+  const std::string basename = "agglomerated_Poisson_classic_DG.";
 
-  std::ofstream output((filename + ".vtu").c_str());
+  std::ofstream output(
+    basename + Utilities::int_to_string(tria.locally_owned_subdomain(), 4) +
+    ".vtu");
   data_out.write_vtu(output);
 
   if (Utilities::MPI::this_mpi_process(MPI_COMM_WORLD) == 0)
@@ -514,7 +522,7 @@ Poisson<dim>::output_results()
            i < Utilities::MPI::n_mpi_processes(MPI_COMM_WORLD);
            i++)
         {
-          filenames.push_back("solution." + Utilities::int_to_string(i, 4) +
+          filenames.push_back(basename + Utilities::int_to_string(i, 4) +
                               ".vtu");
         }
       std::ofstream master_output("solution.pvtu");
@@ -549,7 +557,13 @@ void
 Poisson<dim>::run()
 {
   pcout << "Running on " << Utilities::MPI::n_mpi_processes(MPI_COMM_WORLD)
-        << " MPI rank(s)." << std::endl;
+        << " MPI rank(s) with ";
+#ifdef USE_PETSC_LA
+  pcout << "PETSc ";
+#else
+  pcout << "Trilinos ";
+#endif
+  pcout << "linear algebra" << std::endl;
 
   const unsigned int n_cycles = 4;
   for (unsigned int cycle = 0; cycle < n_cycles; ++cycle)
